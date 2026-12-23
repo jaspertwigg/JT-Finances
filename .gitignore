@@ -1,0 +1,9 @@
+# This repository is public. Code only: never real financial data.
+node_modules/
+*.jtfbackup
+finances.json
+receipts/
+history/
+*.csv
+.DS_Store
+Thumbs.db
