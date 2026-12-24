@@ -2,14 +2,13 @@ import { h, toast, field, dialog, confirmBox, plainError, cancelled } from '../d
 import { S, book, commit, refresh } from '../state.js';
 import { plural } from '../core.js';
 import { backupDue } from '../ledger.js';
-import { remember, recallHandle, allowed } from '../storage.js';
+import { remember, recallHandle, allowed, readBytes } from '../storage.js';
 import { makeCheck, matchesCheck, writeBackup, restoreBackup } from '../backup.js';
-import { page, notice } from './parts.js';
+import { isLocked } from '../lock.js';
+import { page, notice, account } from './parts.js';
 
 const slot = () => (S.store.sample ? 'sample-backup' : 'backup');
 let loaded = null, busy = false;
-// Password managers such as LastPass look for a named account beside the password. The app itself never keeps the password.
-const account = () => h('input', { type: 'text', name: 'username', autocomplete: 'username', value: 'JT Finances backup', class: 'visually-hidden', readonly: true, tabindex: '-1', 'aria-hidden': 'true' });
 const size = (n) => (n > 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
 export const isBusy = () => busy;
 
@@ -46,7 +45,7 @@ export function backup() {
       await remember(slot(), dir); S.backupDir = dir;
       busy = false;
       commit((bk) => { bk.backup.check = check; bk.backup.last = { at: r.at, name: r.name, size: r.bytes }; });
-      toast(`Backed up and checked: your data and ${plural(r.receipts, 'receipt file')}.${r.lost ? ` ${plural(r.lost, 'receipt')} could not be found in your data folder.` : ''}`);
+      toast(`Backed up and checked: your data and ${plural(r.receipts, 'receipt file')}.${r.lost ? ` ${plural(r.lost, 'receipt')} could not be found or read in your data folder.` : ''}`);
     } catch (e2) {
       busy = false; btn.disabled = false; bar.hidden = true; step.textContent = '';
       if (cancelled(e2)) return;
@@ -67,7 +66,7 @@ export function backup() {
     due && notice('warn', due.never ? "You haven't made a backup yet." : `Your last backup was ${due.days} days ago.`),
     h('form', { class: 'panel narrow', onsubmit: run }, h('h2', {}, first ? 'Make your first backup' : 'Back up'),
       first && h('p', {}, 'Choose a password. Without it nobody can open the backup, including you, and it cannot be reset. Write it down and keep it somewhere safe, away from the drive.'),
-      account(), field('Backup password', pw), first && field('Type it again', pw2), err, again,
+      account('JT Finances backup'), field('Backup password', pw), first && field('Type it again', pw2), err, again,
       folder,
       bar, step, h('div', { class: 'actions' }, btn, !first && h('button', { type: 'button', class: 'btn quiet', onclick: newPassword }, 'Change password'))),
     last && h('p', {}, `Last backup: ${new Date(last.at).toLocaleString('en-AU', { dateStyle: 'medium', timeStyle: 'short' })}${last.size ? `, ${size(last.size)}` : ''}.`),
@@ -90,14 +89,14 @@ export function restoreDialog({ dir, done }) {
     btn.disabled = true; busy = true;
     try {
       const to = dir || (await window.showDirectoryPicker({ id: 'data', mode: 'readwrite' }));
-      let has = false; try { await to.getFileHandle('finances.json'); has = true; } catch { /* empty folder */ }
-      if (has && !(await confirmBox('Replace your current data?', 'Everything in the app will go back to how it was when this backup was made. Your current figures are kept in the history folder.', 'Replace', true))) return;
+      let has = false, locked = false; try { locked = isLocked(await readBytes(to, 'finances.json')); has = true; } catch { /* empty folder */ }
+      if (has && !(await confirmBox('Replace your current data?', 'Everything in the app will go back to how it was when this backup was made. Your current figures are kept in the history folder.' + (locked && !dir ? ' The restored data will have no app password until you turn one on again in Settings.' : ''), 'Replace', true))) return;
       bar.hidden = false;
       if (dir) await S.store.save().catch(() => {}); // restoring is also the way out when saving is failing
-      const r = await restoreBackup({ file: f, password: pw.value, dir: to, onProgress: (w, x) => { step.textContent = `${w}\u2026`; bar.value = x; } });
+      const r = await restoreBackup({ file: f, password: pw.value, dir: to, seal: dir ? (b) => S.store.seal(b) : undefined, onProgress: (w, x) => { step.textContent = `${w}\u2026`; bar.value = x; } });
       await done(to); d.close();
       toast(`Restored ${plural(r.transactions, 'transaction')} and ${plural(r.files - 1, 'receipt file')}.`);
     } catch (e2) { if (!cancelled(e2)) err.textContent = plainError(e2); } finally { btn.disabled = false; busy = false; bar.hidden = true; step.textContent = ''; }
   };
-  const d = dialog('Restore from a backup', h('form', { onsubmit: run }, field('Backup file', file, 'It ends in .jtfbackup. Pick the newest date.'), account(), field('Backup password', pw), err, bar, step, h('div', { class: 'actions' }, btn)));
+  const d = dialog('Restore from a backup', h('form', { onsubmit: run }, field('Backup file', file, 'It ends in .jtfbackup. Pick the newest date.'), account('JT Finances backup'), field('Backup password', pw), err, bar, step, h('div', { class: 'actions' }, btn)));
 }

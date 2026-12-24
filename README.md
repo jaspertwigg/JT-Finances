@@ -65,13 +65,25 @@ Old backups are never deleted automatically. Keep records for at least five year
 - **Same laptop:** open Backup, then Restore. Your current figures are kept in the `history` folder.
 - **New laptop:** open the link in Edge, choose "Restore from a backup", pick the file, type its password and choose an empty folder.
 
+## App password
+
+This is optional. To turn it on, open Settings, find Password and click "Turn on a password". From then on the app asks for it each time it opens, and the figures and receipts in your data folder are locked with it.
+
+**If you forget it, nobody can open your data. It can't be reset.** The only other way back is a backup, which opens with its own backup password. So make a backup first, save the password in LastPass and keep a written copy too. In LastPass, use the username `JT Finances app`, so it isn't confused with `JT Finances backup`.
+
+- Click **Lock** at the bottom of the menu when you step away. The app doesn't lock itself while it's open.
+- You can change the password or turn it off in the same place.
+- Backups you already made still work, with their own password.
+- Spreadsheets, PDFs and copies you save out of the app are not locked. Neither are your original photos in OneDrive or your downloaded statements.
+- If locking the files is interrupted, nothing is lost. The app finishes the job next time you open it.
+
 ## Year end
 
 Open "For my accountant" and pick the financial year. You can print the summary or save it as a PDF, and download two spreadsheets: the summary and every transaction.
 
 ## Things to know
 
-- Files in your data folder are not locked with a password. Use a Windows sign-in password, and turn on device encryption if your laptop has it. Only backups are encrypted.
+- Files in your data folder are only locked if you turn on the app password. Either way, use a Windows sign-in password, and turn on device encryption if your laptop has it.
 - The app keeps one automatic copy a day of your figures for 30 days of use, in `history`. This is not a backup, because it's on the same laptop.
 - Long numbers that look like bank account, card or tax file numbers are hidden before anything is saved. Your original downloaded statements still contain them, so delete those from Downloads when you're done.
 - Open the app in one window at a time. Don't edit the files in the data folder yourself.
@@ -82,7 +94,7 @@ Open "For my accountant" and pick the financial year. You can print the summary 
 Plain HTML, CSS and JavaScript in `app/`, with no build step and no dependencies.
 
 - `js/core.js`: money (whole cents), dates, CSV, masking. `js/ledger.js`: data format and every calculation. `js/importers.js`: Westpac and Stripe.
-- `js/storage.js`: the data folder. `js/backup.js`: the encrypted backup format, described at the top of the file.
+- `js/storage.js`: the data folder. `js/lock.js`: the app password and locked file format, described at the top of the file. `js/backup.js`: the encrypted backup format, described at the top of the file.
 - `js/views/`: one file per screen.
 - Run the tests with `node --test` (Node 22 or later).
 - **Every release:** change `VERSION` in `app/sw.js`, and add any new file to its list. Pushing to `main` runs the tests and deploys.

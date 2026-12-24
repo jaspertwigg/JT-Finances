@@ -44,6 +44,17 @@ export function confirmBox(title, text, yes = 'Continue', danger = false) {
   });
 }
 
+// Shows progress and can't be closed until the work is done. work gets a function to call with 0 to 1.
+export async function working(title, text, work) {
+  const bar = h('progress', { max: '1', value: '0', 'aria-label': title });
+  const d = h('dialog', { class: 'dialog', 'aria-label': title }, h('div', { class: 'dialog-body' }, h('h2', {}, title), h('p', {}, text), bar));
+  let done = false;
+  d.addEventListener('cancel', (e) => e.preventDefault());
+  d.addEventListener('close', () => { if (!done) d.showModal(); });
+  document.body.append(d); d.showModal();
+  try { return await work((f) => { bar.value = f; }); } finally { done = true; d.close(); d.remove(); }
+}
+
 let toastTimer;
 export function toast(text, action, run) {
   document.querySelector('.toast')?.remove();

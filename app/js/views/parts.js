@@ -29,4 +29,6 @@ export const meter = (pct, level, label) => {
   fill.style.width = `${Math.max(0, Math.min(100, pct * 100))}%`;
   return h('div', { class: 'meter', role: 'img', 'aria-label': label }, fill);
 };
+// Password managers such as LastPass look for a named account beside the password. The app itself never keeps the password.
+export const account = (name) => h('input', { type: 'text', name: 'username', autocomplete: 'username', value: name, class: 'visually-hidden', readonly: true, tabindex: '-1', 'aria-hidden': 'true' });
 export { go };

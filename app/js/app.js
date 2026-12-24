@@ -1,4 +1,4 @@
-import { h, toast, confirmBox, plainError, cancelled } from './dom.js';
+import { h, toast, field, confirmBox, plainError, cancelled } from './dom.js';
 import { S, book, go, onDraw, refresh } from './state.js';
 import { Store, recallHandle, remember, forget, allowed } from './storage.js';
 import { unlabelled, backupDue } from './ledger.js';
@@ -9,7 +9,8 @@ import { receipts, resetPhotos } from './views/receipts.js';
 import { tax } from './views/tax.js';
 import { year } from './views/year.js';
 import { backup, restoreDialog, isBusy } from './views/backup.js';
-import { settings } from './views/settings.js';
+import { settings, finishLock } from './views/settings.js';
+import { account } from './views/parts.js';
 
 const root = document.getElementById('app');
 const PAGES = [
@@ -24,7 +25,7 @@ function shell() {
   root.replaceChildren(h('div', { class: 'shell' },
     h('nav', { 'aria-label': 'Main' }, h('p', { class: 'brand' }, 'JT Finances'),
       h('ul', {}, PAGES.map(([id, name]) => h('li', { class: id === 'settings' ? 'low' : '' }, h('button', { type: 'button', 'aria-current': S.page === id ? 'page' : null, onclick: () => { S.importing = null; go(id); } }, name, id === 'transactions' && waiting > 0 && h('span', { class: 'count' }, String(waiting)), id === 'backup' && due && h('span', { class: 'dot', title: 'Backup due' }))))),
-      h('div', { id: 'save', class: 'save', role: 'status' })),
+      h('div', { class: 'low-end' }, S.store.key && h('button', { type: 'button', class: 'btn small', onclick: lockNow }, 'Lock'), h('div', { id: 'save', class: 'save', role: 'status' }))),
     h('div', { class: 'side' }, h('div', { id: 'bars' }), main)));
   main.scrollTop = keep;
   bars();
@@ -67,12 +68,33 @@ function welcome() {
   front(h('h1', {}, 'Your side business money, kept on your laptop'),
     h('p', {}, 'Choose an empty folder for your data. Everything is saved there and nothing is sent anywhere.'),
     h('div', { class: 'callout' }, h('strong', {}, 'Pick a folder OneDrive doesn\'t copy to the cloud.'), h('p', {}, 'On many Windows 11 laptops, Desktop, Documents and Pictures are all copied to OneDrive. A folder made directly on the C: drive, such as \u201cC:\\JT Finances\u201d, is not.')),
-    h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn primary', onclick: choose }, 'Choose my data folder'), h('button', { type: 'button', class: 'btn', onclick: () => restoreDialog({ done: async (d) => { await remember('data', d); await openDir(d); } }) }, 'Restore from a backup')),
+    h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn primary', onclick: () => choose() }, 'Choose my data folder'), h('button', { type: 'button', class: 'btn', onclick: () => restoreDialog({ done: async (d) => { await remember('data', d); await openDir(d); } }) }, 'Restore from a backup')),
     h('p', {}, h('button', { type: 'button', class: 'link', onclick: trySample }, 'Look around first with made-up data')),
     S.installPrompt && h('p', {}, h('button', { type: 'button', class: 'link', onclick: install }, 'Install as an app in your Start menu')));
 }
 
-async function choose() {
+// open(password) does the unlocking and what follows. st holds the folder while this screen shows.
+function passwordScreen(st, open) {
+  const pw = h('input', { type: 'password', name: 'password', autocomplete: 'current-password' });
+  const err = h('p', { class: 'error', role: 'alert' }), btn = h('button', { type: 'submit', class: 'btn primary' }, 'Open');
+  const submit = async (e) => {
+    e.preventDefault(); err.textContent = '';
+    if (!pw.value) { err.textContent = 'Type your password.'; return; }
+    btn.disabled = true; btn.textContent = 'Opening\u2026';
+    try { await open(pw.value); } catch (x) {
+      if (!x.wrong) { await st.close(); trouble(st.dir, x); return; }
+      btn.disabled = false; btn.textContent = 'Open'; err.textContent = x.message; pw.select();
+    }
+  };
+  front(h('h1', {}, 'Enter your password'),
+    h('form', { class: 'unlock', onsubmit: submit }, account('JT Finances app'), field('App password', pw), err, h('div', { class: 'actions' }, btn)),
+    h('details', {}, h('summary', {}, 'Forgotten it?'), h('p', {}, "The password can't be reset. If you have a backup and its backup password, you can restore it into a new, empty folder. That brings back everything up to the date of the backup."),
+      h('p', {}, h('button', { type: 'button', class: 'link', onclick: () => restoreDialog({ done: async (d) => { await st.close(); await remember('data', d); await openDir(d); } }) }, 'Restore from a backup'))),
+    h('p', {}, h('button', { type: 'button', class: 'link', onclick: () => choose(st) }, 'Use a different folder')));
+  pw.focus();
+}
+
+async function choose(current = null) {
   try {
     const dir = await window.showDirectoryPicker({ id: 'data', mode: 'readwrite' });
     if (/onedrive/i.test(dir.name) && !(await confirmBox('That looks like a OneDrive folder', 'Your data would be copied to Microsoft\'s cloud. Choose a different folder to keep it on this laptop only.', 'Use it anyway', true))) return;
@@ -81,34 +103,48 @@ async function choose() {
       let other = 0; for await (const k of dir.keys()) if (k !== 'desktop.ini') other++;
       if (other && !(await confirmBox('This folder already has files in it', 'An empty folder is tidier and safer. Your existing files won\'t be touched.', 'Use it anyway'))) return;
     }
+    await current?.close();
     await openDir(dir, true);
     await remember('data', dir);
     navigator.storage?.persist?.();
   } catch (e) { if (!cancelled(e)) toast(plainError(e)); }
 }
 
-async function openDir(dir, fresh = false) {
+async function openDir(dir, fresh = false, key = null) {
   const st = new Store(dir);
+  st.key = key;
   if (!(await st.lock())) {
-    front(h('h1', {}, 'Already open'), h('p', {}, 'The app is open in another window. Use that one, or close it and try again.'), h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn primary', onclick: () => openDir(dir, fresh).catch((e) => trouble(dir, e)) }, 'Try again')));
+    front(h('h1', {}, 'Already open'), h('p', {}, 'The app is open in another window. Use that one, or close it and try again.'), h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn primary', onclick: () => openDir(dir, fresh, key).catch((e) => trouble(dir, e)) }, 'Try again')));
     return;
   }
   try {
-    if (await st.exists()) await st.load();
-    else if (fresh) await st.create();
+    if (await st.exists()) {
+      if (!key && (await st.isLocked())) { passwordScreen(st, async (password) => { if (!st.held && !(await st.lock())) throw new Error('The app is open in another window. Use that one, or close it and try again.'); await st.unlock(password); await st.load(); opened(st); }); return; }
+      await st.load();
+    } else if (fresh) await st.create();
     else { const e = new Error('Your data file is not in that folder.'); e.gone = true; throw e; }
-  } catch (e) { st.close(); throw e; }
-  use(st);
+  } catch (e) { await st.close(); throw e; }
+  opened(st);
+}
+// If locking or unlocking the files was cut short last time, finish it now.
+function opened(st) { use(st); if (st.book.lockWork) finishLock(); }
+async function lockNow() {
+  if (isBusy()) { toast('Please wait for the backup to finish.'); return; }
+  const st = S.store;
+  try { await st.save(); } catch { return; }
+  await st.close(); S.store = null; onDraw(() => {}); resetPhotos(); document.querySelector('.toast')?.remove();
+  await openDir(st.dir).catch((e) => trouble(st.dir, e));
 }
 function use(st) { S.store = st; S.page = 'overview'; S.filter = 'todo'; S.search = ''; S.importing = null; resetPhotos(); st.onstatus = bars; onDraw(shell); refresh(); }
 
 async function trouble(dir, e) {
   const st = new Store(dir);
+  const useCopy = async (name) => { await st.useSnapshot(name); await openDir(dir, false, st.key); toast('Automatic copy restored.'); };
   let snaps = [];
   if (e.damaged || e.gone) snaps = await st.snapshots().catch(() => []);
   front(h('h1', {}, "I couldn't open your data"), h('p', {}, e.name === 'NotFoundError' ? `The folder \u201c${dir.name}\u201d has been moved, renamed or deleted.` : plainError(e)),
-    snaps.length > 0 && h('div', { class: 'callout' }, h('p', {}, `There is an automatic copy from ${snaps[0].replace(/\D*(\d{4}-\d\d-\d\d).*/, '$1')}.`), h('button', { type: 'button', class: 'btn primary', onclick: async () => { try { await st.useSnapshot(snaps[0]); await openDir(dir); toast('Automatic copy restored.'); } catch (x) { toast(plainError(x)); } } }, 'Use that copy')),
-    h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn', onclick: start }, 'Try again'), h('button', { type: 'button', class: 'btn', onclick: choose }, 'Choose the folder'), h('button', { type: 'button', class: 'btn', onclick: () => restoreDialog({ done: async (d) => { await remember('data', d); await openDir(d); } }) }, 'Restore from a backup')));
+    snaps.length > 0 && h('div', { class: 'callout' }, h('p', {}, `There is an automatic copy from ${snaps[0].replace(/\D*(\d{4}-\d\d-\d\d).*/, '$1')}.`), h('button', { type: 'button', class: 'btn primary', onclick: async () => { try { await useCopy(snaps[0]); } catch (x) { if (x.locked) passwordScreen(st, async (password) => { await st.unlock(password, snaps[0]); await useCopy(snaps[0]); }); else toast(plainError(x)); } } }, 'Use that copy')),
+    h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn', onclick: start }, 'Try again'), h('button', { type: 'button', class: 'btn', onclick: () => choose() }, 'Choose the folder'), h('button', { type: 'button', class: 'btn', onclick: () => restoreDialog({ done: async (d) => { await remember('data', d); await openDir(d); } }) }, 'Restore from a backup')));
 }
 
 async function trySample() {
@@ -118,7 +154,7 @@ async function closeFolder() {
   if (isBusy()) { toast('Please wait for the backup to finish.'); return; }
   const st = S.store;
   if (!st.sample) { try { await st.save(); } catch { return; } await forget('data'); }
-  st.close(); S.store = null; onDraw(() => {}); await start();
+  await st.close(); S.store = null; onDraw(() => {}); await start();
 }
 
 // ---------- installing and updating ----------
@@ -126,7 +162,7 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); S.in
 window.addEventListener('appinstalled', () => { S.installPrompt = null; if (S.store) refresh(); });
 async function install() { const p = S.installPrompt; if (!p) return; S.installPrompt = null; await p.prompt(); }
 
-window.addEventListener('beforeunload', (e) => { if ((S.store && !S.store.sample && S.store.status !== 'saved') || isBusy()) e.preventDefault(); });
+window.addEventListener('beforeunload', (e) => { if ((S.store && !S.store.sample && (S.store.status !== 'saved' || S.store.converting)) || isBusy()) e.preventDefault(); });
 // A file dropped outside a drop area would otherwise replace the app with that file.
 for (const ev of ['dragover', 'drop']) window.addEventListener(ev, (e) => e.preventDefault());
 

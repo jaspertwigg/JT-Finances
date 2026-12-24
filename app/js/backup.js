@@ -8,20 +8,10 @@
    Inside a piece: 'F' starts a file, 'D' is file data, 'E' ends the backup. */
 import { filesIn, folderAt, writeFile } from './storage.js';
 import { openBook } from './ledger.js';
+import { ROUNDS, enc, dec, b64, unb64, passwordBase as baseKey, passwordKey as fileKey } from './lock.js';
 
-const MAGIC = new TextEncoder().encode('JTFBK1\n');
+const MAGIC = enc.encode('JTFBK1\n');
 const PIECE = 4 * 1024 * 1024;
-const ROUNDS = 600000;
-const enc = new TextEncoder(), dec = new TextDecoder();
-const b64 = (u8) => btoa(String.fromCharCode(...u8));
-const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
-
-async function baseKey(password) {
-  return crypto.subtle.importKey('raw', enc.encode(password.normalize('NFKC')), 'PBKDF2', false, ['deriveKey', 'deriveBits']);
-}
-async function fileKey(password, salt, rounds) {
-  return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: rounds }, await baseKey(password), { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
-}
 
 // A check value lets the app notice a mistyped password before making a backup nobody can open.
 export async function makeCheck(password) {
@@ -45,26 +35,24 @@ export const backupName = (now = new Date()) => {
 
 export async function writeBackup({ store, target, password, onProgress = () => {} }) {
   const files = [];
-  const data = new Blob([JSON.stringify(store.book, null, 1)], { type: 'application/json' });
+  const data = new Blob([JSON.stringify({ ...store.book, lockWork: undefined }, null, 1)], { type: 'application/json' });
   files.push({ path: 'finances.json', file: data });
   try {
     const dir = await store.dir.getDirectoryHandle('receipts');
     for await (const f of filesIn(dir, 'receipts/')) files.push({ path: f.path, file: await f.handle.getFile() });
   } catch (e) { if (e.name !== 'NotFoundError') throw e; }
-  const paths = new Set(files.map((f) => f.path));
-  const lost = store.book.transactions.flatMap((t) => t.receipts).filter((r) => !paths.has(r.path)).length;
-
-  const total = files.reduce((a, f) => a + f.file.size, 0);
+  const total = files.reduce((a, f) => a + f.file.size, 0); // close enough for the progress bar
+  const paths = new Set();
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const created = new Date();
   const header = enc.encode(JSON.stringify({ v: 1, salt: b64(salt), rounds: ROUNDS, created: created.toISOString() }));
   const key = await fileKey(password, salt, ROUNDS);
   const name = backupName(created);
   const handle = await target.getFileHandle(name, { create: true });
-  let out;
+  let out, size;
   try {
     out = await handle.createWritable();
-    let n = 0, done = 0;
+    let n = 0, done = 0, bytes = 0;
     const seal = async (plain) => {
       const c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: ivFor(n), additionalData: aadFor(header, n) }, key, plain));
       n++;
@@ -72,24 +60,31 @@ export async function writeBackup({ store, target, password, onProgress = () => 
     };
     await out.write(MAGIC); await out.write(u32(header.length)); await out.write(header);
     for (const f of files) {
-      await seal(tagged('F', enc.encode(JSON.stringify({ path: f.path, size: f.file.size }))));
-      for (let at = 0; at < f.file.size; at += PIECE) {
-        const part = new Uint8Array(await f.file.slice(at, at + PIECE).arrayBuffer());
+      // Files locked with the app password go in unlocked: the backup password protects them here,
+      // so a backup never depends on the app password.
+      let file;
+      try { file = f.path === 'finances.json' ? f.file : await store.openFile(f.file); } catch (e) { if (e.damaged || e.locked) continue; throw e; }
+      await seal(tagged('F', enc.encode(JSON.stringify({ path: f.path, size: file.size }))));
+      for (let at = 0; at < file.size; at += PIECE) {
+        const part = new Uint8Array(await file.slice(at, at + PIECE).arrayBuffer());
         await seal(tagged('D', part));
-        done += part.length; onProgress('Writing', total ? done / total : 1);
+        bytes += part.length; done += part.length; onProgress('Writing', total ? Math.min(1, done / total) : 1);
       }
+      paths.add(f.path);
     }
-    await seal(tagged('E', enc.encode(JSON.stringify({ files: files.length, bytes: total }))));
+    await seal(tagged('E', enc.encode(JSON.stringify({ files: paths.size, bytes }))));
     await out.close(); out = null;
+    size = bytes;
     // Read it all back from the drive with the password. A backup that can't be opened isn't one.
     const check = await readBackup({ file: await handle.getFile(), password, onProgress: (f) => onProgress('Checking', f) });
-    if (check.files !== files.length || check.bytes !== total) throw new Error('The backup did not read back correctly.');
+    if (check.files !== paths.size || check.bytes !== bytes) throw new Error('The backup did not read back correctly.');
   } catch (e) {
     if (out) await out.abort().catch(() => {});
     await target.removeEntry(name).catch(() => {});
     throw e;
   }
-  return { name, files: files.length, receipts: files.length - 1, bytes: total, lost, at: created.toISOString() };
+  const lost = store.book.transactions.flatMap((t) => t.receipts).filter((r) => !paths.has(r.path)).length;
+  return { name, files: paths.size, receipts: paths.size - 1, bytes: size, lost, at: created.toISOString() };
 }
 
 const safePath = (p) => p === 'finances.json' || (/^receipts\/[^\\:*?"<>|]+$/.test(p) && !p.split('/').some((x) => x === '' || x === '.' || x === '..'));
@@ -139,24 +134,25 @@ export async function readBackup({ file, password, onProgress = () => {}, onFile
 }
 
 // Checks the whole backup first, then writes. finances.json goes last, so a restore that stops halfway changes no figures.
-export async function restoreBackup({ file, password, dir, onProgress = () => {} }) {
+// seal: locks each file on its way in, when the app has a password on.
+export async function restoreBackup({ file, password, dir, seal = async (b) => b, onProgress = () => {} }) {
   await readBackup({ file, password, onProgress: (f) => onProgress('Checking', f) });
   const parts = [];
   const made = await readBackup({
     file, password, onProgress: (f) => onProgress('Restoring', f),
     onFile: async (f) => {
       if (f.path === 'finances.json') return { write: async (b) => { parts.push(b.slice()); }, close: async () => {} };
-      const p = f.path.split('/');
+      const p = f.path.split('/'), pieces = [];
       const d = await folderAt(dir, p.slice(0, -1), true);
-      return (await d.getFileHandle(p.at(-1), { create: true })).createWritable();
+      return { write: async (b) => { pieces.push(b.slice()); }, close: async () => writeFile(d, p.at(-1), await seal(await new Blob(pieces).arrayBuffer())) };
     },
   });
   const book = openBook(JSON.parse(await new Blob(parts).text()));
   book.backup.last = { at: made.created, name: file.name };
   try {
     const old = await (await dir.getFileHandle('finances.json')).getFile();
-    await writeFile(await folderAt(dir, ['history'], true), `before-restore-${Date.now()}.json`, await old.text());
+    await writeFile(await folderAt(dir, ['history'], true), `before-restore-${Date.now()}.json`, await old.arrayBuffer());
   } catch (e) { if (e.name !== 'NotFoundError') throw e; }
-  await writeFile(dir, 'finances.json', JSON.stringify(book, null, 1));
+  await writeFile(dir, 'finances.json', await seal(JSON.stringify(book, null, 1)));
   return { ...made, transactions: book.transactions.length };
 }
