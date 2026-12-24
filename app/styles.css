@@ -17,6 +17,7 @@
   }
 }
 * { box-sizing: border-box; }
+input.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0 !important; border: 0 !important; clip-path: inset(50%); }
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
 body { background: var(--bg); color: var(--ink); font: 15px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }

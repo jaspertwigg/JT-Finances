@@ -54,6 +54,8 @@ Edge can't show iPhone HEIC photos, though they still attach and back up. For ne
 3. Click "Back up now". The first time, choose a folder on the drive.
 4. Wait for the message saying it was backed up and checked, then unplug the drive.
 
+**Using LastPass:** with the LastPass extension in Edge, save the backup password for the address https://jaspertwigg.github.io/JT-Finances/ with the username `JT Finances backup`. LastPass can then offer it when you back up or restore. If Edge also offers to save the password, you can say no. Keep the written copy too.
+
 Each backup is one dated file ending in `.jtfbackup`, with all your figures and receipts. The app reminds you after a week. It can only remind you while it's open.
 
 Old backups are never deleted automatically. Keep records for at least five years.

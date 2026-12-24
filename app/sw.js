@@ -1,6 +1,6 @@
 // Keeps the app's own code on the laptop so it opens offline. It never sees your data.
 // Change VERSION on every release, or laptops keep running the old code.
-const VERSION = 'jtf-v1';
+const VERSION = 'jtf-v2';
 const FILES = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png',
   'js/app.js', 'js/backup.js', 'js/core.js', 'js/dom.js', 'js/exporter.js', 'js/importers.js', 'js/ledger.js', 'js/sample.js', 'js/state.js', 'js/storage.js',
