@@ -1,5 +1,5 @@
 import { h, field, dialog, toast, confirmBox, download } from '../dom.js';
-import { S, book, commit } from '../state.js';
+import { book, commit } from '../state.js';
 import { fmt, showDate, today, parseMoney, plain, plural, daysBetween } from '../core.js';
 import { nextNumber, readInvoice, saveInvoice, clients, parseQty, lineAmount, paymentsFor, invoiceState, owedNow, possiblePayments, linkPayment, addPayment } from '../invoices.js';
 import { invoicePdf } from '../invoice-layout.js';
@@ -11,11 +11,11 @@ const tag = (s) => h('span', { class: `tag ${STATUS[s][1]}` }, STATUS[s][0]);
 const plusDays = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
 const area = (value, rows = 2, extra = {}) => { const el = h('textarea', { rows: String(rows), maxlength: '600', ...extra }); el.value = value || ''; return el; };
 const input = (value, extra = {}) => h('input', { type: 'text', value: value || '', maxlength: '120', ...extra });
-const PAY_HINT = "Printed on the PDF. Not saved by the app, so you'll need it again next time you open the app.";
+const PAY_HINT = 'Printed on every invoice PDF, and remembered in your data folder.';
 
 function savePdf(inv) {
   const name = `Invoice ${inv.number} ${inv.client.name}`.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').slice(0, 120).replace(/[. ]+$/, '');
-  download(`${name}.pdf`, new Blob([invoicePdf(inv, { pay: S.howToPay })], { type: 'application/pdf' }));
+  download(`${name}.pdf`, new Blob([invoicePdf(inv, { pay: book().settings.invoice.pay })], { type: 'application/pdf' }));
 }
 
 // Make a new invoice, change one (old), or start from a copy of one (like).
@@ -27,7 +27,7 @@ function invoiceForm({ old = null, like = null } = {}) {
     number: input(old?.number ?? nextNumber(b), { maxlength: '30' }),
     date: h('input', { type: 'date', value: old?.date ?? today(), max: '2099-12-31' }), due: h('input', { type: 'date', value: old?.due ?? plusDays(today(), days), max: '2099-12-31' }),
     biz: h('select', { value: from?.biz ?? b.businesses[0].id }, b.businesses.map((x) => h('option', { value: x.id }, x.name))),
-    reference: input(from?.reference), notes: area(from?.notes), pay: area(S.howToPay, 3, { placeholder: 'Account name, BSB and account number' }),
+    reference: input(from?.reference), notes: area(from?.notes), pay: area(set.invoice.pay, 3, { placeholder: 'Account name, BSB and account number' }),
     client: { name: input(from?.client.name, { list: 'known-clients', autocomplete: 'off' }), contact: input(from?.client.contact), address: area(from?.client.address), email: input(from?.client.email), abn: input(from?.client.abn, { maxlength: '14', inputmode: 'numeric' }) },
     from: { name: input(old?.from.name ?? set.ownerName), abn: input(old?.from.abn ?? set.abn, { maxlength: '14', inputmode: 'numeric' }), address: area(old?.from.address ?? set.invoice.address), email: input(old?.from.email ?? set.invoice.email), phone: input(old?.from.phone ?? set.invoice.phone, { maxlength: '30' }) },
   };
@@ -81,8 +81,7 @@ function invoiceForm({ old = null, like = null } = {}) {
     const inv = res.invoice;
     const odd = unprintable([f.pay.value, inv.number, inv.reference, inv.notes, ...Object.values(inv.from), ...Object.values(inv.client), ...inv.items.map((i) => i.desc)].join(''));
     if (odd.length) return stop(`The PDF can't show ${odd.join(' ')}. Please take ${odd.length === 1 ? 'it' : 'them'} out.`);
-    S.howToPay = f.pay.value;
-    commit((bk) => saveInvoice(bk, inv));
+    commit((bk) => saveInvoice(bk, inv, f.pay.value));
     d.close(); savePdf(inv);
     toast(`Invoice ${inv.number} is in your Downloads folder.`);
   };
@@ -126,7 +125,7 @@ function paidDialog(inv) {
 
 function openInvoice(id) {
   const b = book(), inv = b.invoices.find((i) => i.id === id), st = invoiceState(b, inv), got = paymentsFor(b, id);
-  const pay = area(S.howToPay, 3, { placeholder: 'Account name, BSB and account number' });
+  const pay = area(b.settings.invoice.pay, 3, { placeholder: 'Account name, BSB and account number' });
   const error = h('p', { class: 'error', role: 'alert' });
   const then = (run) => () => { d.close(); run(); };
   const btn = (text, run, cls = '') => h('button', { type: 'button', class: `btn ${cls}`, onclick: run }, text);
@@ -137,7 +136,8 @@ function openInvoice(id) {
   const get = () => {
     const odd = unprintable(pay.value);
     if (odd.length) { error.textContent = `The PDF can't show ${odd.join(' ')}. Please take ${odd.length === 1 ? 'it' : 'them'} out.`; return; }
-    S.howToPay = pay.value; savePdf(inv); toast('Saved to your Downloads folder.');
+    if (pay.value.trim() !== b.settings.invoice.pay) commit((bk) => { bk.settings.invoice.pay = pay.value.trim(); });
+    savePdf(inv); toast('Saved to your Downloads folder.');
   };
   const d = dialog(`Invoice ${inv.number}`, [
     h('div', { class: 'facts' }, h('p', { class: 'big' }, money(inv.total), ' ', tag(st.status)), h('p', {}, inv.client.name),

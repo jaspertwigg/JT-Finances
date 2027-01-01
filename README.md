@@ -47,7 +47,7 @@ Open Invoices and click **New invoice**. Fill in the form and click **Make invoi
 
 - **First time:** set the invoice number so it follows on from your last one. After that the app counts up for you. Your own details are remembered too.
 - **Repeat clients:** start typing the name and pick it to fill in the rest. "Use again" on an old invoice copies all of it.
-- **How to pay:** type your bank details here. They're printed on the PDF but never saved, so you'll need them again next time you open the app.
+- **How to pay:** type your bank details here once. They're saved in your data folder and printed on every invoice. Check them carefully the first time.
 - **When you're paid:** import your Westpac file, then click **Record payment** and pick the deposit. An invoice only counts as income once it's paid.
 - **Mistakes:** open the invoice and choose Change. Cancelled invoices stay in the list, so your numbering has no unexplained gaps.
 
@@ -97,7 +97,7 @@ Open "For my accountant" and pick the financial year. You can print the summary 
 
 - Files in your data folder are only locked if you turn on the app password. Either way, use a Windows sign-in password, and turn on device encryption if your laptop has it.
 - The app keeps one automatic copy a day of your figures for 30 days of use, in `history`. This is not a backup, because it's on the same laptop.
-- Long numbers that look like bank account, card or tax file numbers are hidden before anything is saved. Your original downloaded statements still contain them, so delete those from Downloads when you're done.
+- Long numbers that look like bank account, card or tax file numbers are hidden before anything is saved. The one exception is the bank details you enter for your invoices. Turn on the app password to lock them. Your original downloaded statements still contain them, so delete those from Downloads when you're done.
 - Open the app in one window at a time. Don't edit the files in the data folder yourself.
 - The app doesn't handle GST on sales. If you register for GST it needs updating first.
 

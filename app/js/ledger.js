@@ -22,7 +22,7 @@ export const CATEGORIES = [
 export function newBook() {
   return {
     app: 'jt-finances', format: FORMAT, createdAt: new Date().toISOString(),
-    settings: { taxRates: {}, taxBasis: 'profit', stripeBusiness: 'jt-woodward', ownerName: '', abn: '', accounts: [], invoice: { address: '', email: '', phone: '', days: 14 } },
+    settings: { taxRates: {}, taxBasis: 'profit', stripeBusiness: 'jt-woodward', ownerName: '', abn: '', accounts: [], invoice: { address: '', email: '', phone: '', days: 14, pay: '' } },
     businesses: [
       { id: 'consulting', name: 'Consulting', tone: 1 },
       { id: 'jt-woodward', name: 'J.T. Woodward', tone: 2 },

@@ -9,7 +9,8 @@ import { newTransaction } from './ledger.js';
      reference, items: [{ desc, qty, rate (cents), amount (cents) }], total (cents), notes,
      void: true when cancelled. The number stays used, so there are no unexplained gaps. }
    An invoice never counts as income. Income is the payment: a transaction with this invoice's id as invoiceId.
-   Bank details are never part of an invoice here. They are typed in when the PDF is made, and not saved. */
+   Bank details are kept once, in settings.invoice.pay, and printed on every PDF. Paul chose this on purpose:
+   it is the only place a full account number may be stored. Everywhere else they are still masked or refused. */
 
 export const FIRST_NUMBER = 'INV-001';
 const sameNumber = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -70,9 +71,9 @@ export function readInvoice(book, form, old = null) {
   if (!items.length) return bad('items.0.desc', 'Add at least one line of work.');
   const total = invoiceTotal(items);
   if (total <= 0) return bad('items.0.rate', 'The total needs to be more than zero.');
-  // Lines and notes are saved, so bank details must not slip in there.
+  // Bank details belong in the one How to pay box, not scattered through invoices.
   for (const [at, text] of [['notes', t(form.notes)], ...form.items.map((l, n) => [`items.${n}.desc`, t(l.desc)])]) {
-    if (maskNumbers(text) !== text) return bad(at, 'This has a long number that looks like a bank account, card or tax file number, and this box is saved. Put bank details under How to pay, or an order number under Their reference.');
+    if (maskNumbers(text) !== text) return bad(at, 'This has a long number that looks like a bank account, card or tax file number. Put bank details under How to pay, or an order number under Their reference.');
   }
   const pick = (o, keys) => Object.fromEntries(keys.map((k) => [k, k === 'abn' ? showAbn(o[k]) : t(o[k])]));
   return { invoice: {
@@ -82,11 +83,11 @@ export function readInvoice(book, form, old = null) {
   } };
 }
 
-export function saveInvoice(book, invoice) {
+export function saveInvoice(book, invoice, pay = '') {
   const i = book.invoices.findIndex((x) => x.id === invoice.id);
   if (i < 0) book.invoices.push(invoice); else book.invoices[i] = invoice;
   const { name, abn, ...rest } = invoice.from;
-  Object.assign(book.settings, { ownerName: name, abn, invoice: { ...rest, days: daysBetween(invoice.date, invoice.due) } });
+  Object.assign(book.settings, { ownerName: name, abn, invoice: { ...rest, days: daysBetween(invoice.date, invoice.due), pay: pay.trim() } });
 }
 
 // Everyone invoiced so far, with the details last used for each.

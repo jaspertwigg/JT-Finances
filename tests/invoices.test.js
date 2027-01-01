@@ -29,11 +29,12 @@ test('sums', () => {
   for (const [q, v] of [['7.5', 7.5], ['0', null], ['-1', null], ['1e3', null], ['.25', 0.25], ['', null]]) assert.equal(V.parseQty(q), v);
 });
 test('ABN check', () => { assert.ok(V.abnOk(ABN)); assert.ok(!V.abnOk('51 824 753 557')); assert.ok(!V.abnOk('123 456 782')); });
-test('mistakes are caught, and bank details are never saved', () => {
+test('mistakes are caught, and bank details are saved in one place only', () => {
   const b = L.newBook(), at = (o) => V.readInvoice(b, form(o)).at;
   assert.equal(at({ due: '2026-11-30' }), 'due'); assert.equal(at({ items: [] }), 'items.0.desc'); assert.equal(at({ items: [{ desc: 'x', qty: '1', rate: 'abc' }] }), 'items.0.rate');
   assert.equal(at({ notes: 'Pay 000-000 12345678' }), 'notes'); assert.equal(at({ from: { ...form().from, abn: '' } }), 'from.abn');
-  make(b); assert.ok(!JSON.stringify(b).includes('12345678'));
+  const pay = form().pay, inv = V.readInvoice(b, form()).invoice; V.saveInvoice(b, inv, pay);
+  assert.equal(b.settings.invoice.pay, pay); assert.ok(!JSON.stringify(b.invoices).includes('12345678')); assert.ok(!X.transactionsCsv(b, 2027).includes('12345678'));
   assert.equal(b.settings.abn, ABN); assert.equal(b.settings.invoice.days, 14);
 });
 test('an invoice is income only when paid', () => {

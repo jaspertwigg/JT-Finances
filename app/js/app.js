@@ -133,7 +133,7 @@ async function lockNow() {
   if (isBusy()) { toast('Please wait for the backup to finish.'); return; }
   const st = S.store;
   try { await st.save(); } catch { return; }
-  await st.close(); S.store = null; S.howToPay = ''; onDraw(() => {}); resetPhotos(); document.querySelector('.toast')?.remove();
+  await st.close(); S.store = null; onDraw(() => {}); resetPhotos(); document.querySelector('.toast')?.remove();
   await openDir(st.dir).catch((e) => trouble(st.dir, e));
 }
 function use(st) { S.store = st; S.page = 'overview'; S.filter = 'todo'; S.search = ''; S.importing = null; resetPhotos(); st.onstatus = bars; onDraw(shell); refresh(); }
@@ -155,7 +155,7 @@ async function closeFolder() {
   if (isBusy()) { toast('Please wait for the backup to finish.'); return; }
   const st = S.store;
   if (!st.sample) { try { await st.save(); } catch { return; } await forget('data'); }
-  await st.close(); S.store = null; S.howToPay = ''; onDraw(() => {}); await start();
+  await st.close(); S.store = null; onDraw(() => {}); await start();
 }
 
 // ---------- installing and updating ----------
