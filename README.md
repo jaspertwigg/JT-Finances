@@ -84,6 +84,7 @@ This is optional. To turn it on, open Settings, find Password and click "Turn on
 
 **If you forget it, nobody can open your data. It can't be reset.** The only other way back is a backup, which opens with its own backup password. So make a backup first, save the password in LastPass and keep a written copy too. In LastPass, use the username `JT Finances app`, so it isn't confused with `JT Finances backup`.
 
+- If a password you're sure of is refused, tick **Show password**. LastPass may have filled in your backup password instead.
 - Click **Lock** at the bottom of the menu when you step away. The app doesn't lock itself while it's open.
 - You can change the password or turn it off in the same place.
 - Backups you already made still work, with their own password.

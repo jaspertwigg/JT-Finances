@@ -78,17 +78,21 @@ function welcome() {
 function passwordScreen(st, open) {
   const pw = h('input', { type: 'password', name: 'password', autocomplete: 'current-password' });
   const err = h('p', { class: 'error', role: 'alert' }), btn = h('button', { type: 'submit', class: 'btn primary' }, 'Open');
+  const show = h('label', { class: 'check' }, h('input', { type: 'checkbox', onchange: (e) => { pw.type = e.target.checked ? 'text' : 'password'; } }), h('span', {}, 'Show password'));
+  // LastPass keeps the app and backup passwords under one web address, so it can fill in the wrong one.
+  const mixup = h('p', { class: 'hint', hidden: true }, 'If LastPass filled this in, it may have used your backup password. Tick \u201cShow password\u201d to check, or pick \u201cJT Finances app\u201d from the LastPass icon in the box. Trying again does no harm.');
   const submit = async (e) => {
     e.preventDefault(); err.textContent = '';
     if (!pw.value) { err.textContent = 'Type your password.'; return; }
+    pw.type = 'password'; show.querySelector('input').checked = false;
     btn.disabled = true; btn.textContent = 'Opening\u2026';
     try { await open(pw.value); } catch (x) {
       if (!x.wrong) { await st.close(); trouble(st.dir, x); return; }
-      btn.disabled = false; btn.textContent = 'Open'; err.textContent = x.message; pw.select();
+      btn.disabled = false; btn.textContent = 'Open'; err.textContent = x.message; mixup.hidden = false; pw.select();
     }
   };
   front(h('h1', {}, 'Enter your password'),
-    h('form', { class: 'unlock', onsubmit: submit }, account('JT Finances app'), field('App password', pw), err, h('div', { class: 'actions' }, btn)),
+    h('form', { class: 'unlock', onsubmit: submit }, account('JT Finances app'), field('App password', pw), show, err, mixup, h('div', { class: 'actions' }, btn)),
     h('details', {}, h('summary', {}, 'Forgotten it?'), h('p', {}, "The password can't be reset. If you have a backup and its backup password, you can restore it into a new, empty folder. That brings back everything up to the date of the backup."),
       h('p', {}, h('button', { type: 'button', class: 'link', onclick: () => restoreDialog({ done: async (d) => { await st.close(); await remember('data', d); await openDir(d); } }) }, 'Restore from a backup'))),
     h('p', {}, h('button', { type: 'button', class: 'link', onclick: () => choose(st) }, 'Use a different folder')));
