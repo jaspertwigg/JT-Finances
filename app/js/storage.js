@@ -195,7 +195,7 @@ export class Store {
   }
   async _finish(onProgress = () => {}) {
     const work = this.book.lockWork, files = [];
-    for (const name of ['receipts', 'history']) {
+    for (const name of ['receipts', 'invoices', 'history']) {
       try { for await (const f of filesIn(await this.dir.getDirectoryHandle(name))) files.push(f.handle); } catch (e) { if (!missing(e)) throw e; }
     }
     let done = 0, skipped = 0;
@@ -233,6 +233,15 @@ export class Store {
     t.receipts.push({ path: `receipts/${year}/${name}`, name: file.name, type: file.type || '', size: file.size, hash });
     return { other };
   }
+  // Keeps the PDF exactly as it was sent. Returns what the invoice needs to find it again.
+  async addInvoicePdf(inv, name, bytes) {
+    const year = fyFileLabel(fyOf(inv.date)), file = `${slug(inv.number) || 'invoice'}_${newId().slice(0, 5)}.pdf`;
+    const dir = await folderAt(this.dir, ['invoices', year], true), stored = await seal(this.key, bytes);
+    await writeFile(dir, file, stored);
+    if ((await (await dir.getFileHandle(file)).getFile()).size !== stored.byteLength) throw new Error('The invoice PDF did not save properly. Please try again.');
+    return { path: `invoices/${year}/${file}`, name, type: 'application/pdf', size: bytes.byteLength };
+  }
+  // A receipt or an invoice PDF.
   async receiptFile(r) {
     const parts = r.path.split('/');
     const dir = await folderAt(this.dir, parts.slice(0, -1));

@@ -7,6 +7,7 @@ import { newTransaction } from './ledger.js';
      from:   { name, abn, address, email, phone }     kept as they were on the day
      client: { name, contact, address, email, abn },
      reference, items: [{ desc, qty, rate (cents), amount (cents) }], total (cents), notes,
+     pdf: { path, name, type, size }    the copy kept in the data folder, exactly as it was sent
      void: true when cancelled. The number stays used, so there are no unexplained gaps. }
    An invoice never counts as income. Income is the payment: a transaction with this invoice's id as invoiceId.
    Bank details are kept once, in settings.invoice.pay, and printed on every PDF. Paul chose this on purpose:
@@ -88,6 +89,20 @@ export function saveInvoice(book, invoice, pay = '') {
   if (i < 0) book.invoices.push(invoice); else book.invoices[i] = invoice;
   const { name, abn, ...rest } = invoice.from;
   Object.assign(book.settings, { ownerName: name, abn, invoice: { ...rest, days: daysBetween(invoice.date, invoice.due), pay: pay.trim() } });
+}
+
+/* An invoice made somewhere else, prepared as a file: { kind: 'jt-finances-invoice', form, pay, total (cents), pdf (base64) }.
+   form holds what would have been typed in. Returns { invoice, pay, pdf (bytes) }, or throws if anything is wrong. */
+export function readInvoiceFile(book, text) {
+  let f;
+  try { f = JSON.parse(text); } catch { /* handled below */ }
+  if (f?.kind !== 'jt-finances-invoice') throw new Error('This is not an invoice file for this app.');
+  const r = readInvoice(book, f.form);
+  if (r.error) throw new Error(r.error);
+  if (r.invoice.total !== f.total) throw new Error("The lines in this invoice file don't add up to its total, so it was not added.");
+  const pdf = Uint8Array.from(atob(f.pdf), (c) => c.charCodeAt(0));
+  if (new TextDecoder().decode(pdf.subarray(0, 5)) !== '%PDF-') throw new Error('The PDF inside this invoice file is damaged.');
+  return { invoice: r.invoice, pay: f.pay ?? '', pdf };
 }
 
 // Everyone invoiced so far, with the details last used for each.

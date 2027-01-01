@@ -43,9 +43,10 @@ Open Transactions, then "To label". Click the business each line belongs to. The
 
 ## Invoices
 
-Open Invoices and click **New invoice**. Fill in the form and click **Make invoice**. The PDF goes to your Downloads folder, ready to email.
+Open Invoices and click **New invoice**. Fill in the form and click **Make invoice**. The PDF goes to your Downloads folder, ready to email. A copy of every invoice is kept in your data folder and included in your backups.
 
-- **First time:** set the invoice number so it follows on from your last one. After that the app counts up for you. Your own details are remembered too.
+- **Invoice numbers** count up from your last invoice. Your own details are remembered too.
+- **Earlier invoice:** "Add an earlier invoice from a file" adds one that was prepared for the app as a `.jtfinvoice` file.
 - **Repeat clients:** start typing the name and pick it to fill in the rest. "Use again" on an old invoice copies all of it.
 - **How to pay:** type your bank details here once. They're saved in your data folder and printed on every invoice. Check them carefully the first time.
 - **When you're paid:** import your Westpac file, then click **Record payment** and pick the deposit. An invoice only counts as income once it's paid.
@@ -68,7 +69,7 @@ Edge can't show iPhone HEIC photos, though they still attach and back up. For ne
 
 **Using LastPass:** with the LastPass extension in Edge, save the backup password for the address https://jaspertwigg.github.io/JT-Finances/ with the username `JT Finances backup`. LastPass can then offer it when you back up or restore. If Edge also offers to save the password, you can say no. Keep the written copy too.
 
-Each backup is one dated file ending in `.jtfbackup`, with all your figures and receipts. The app reminds you after a week. It can only remind you while it's open.
+Each backup is one dated file ending in `.jtfbackup`, with all your figures, receipts and invoices. The app reminds you after a week. It can only remind you while it's open.
 
 Old backups are never deleted automatically. Keep records for at least five years.
 

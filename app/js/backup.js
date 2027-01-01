@@ -1,4 +1,4 @@
-/* Password-protected backups: one file holding the data file and every receipt.
+/* Password-protected backups: one file holding the data file, every receipt and every invoice PDF.
 
    Layout: "JTFBK1\n" | header length (4 bytes) | header JSON | sealed pieces...
    Each piece: length (4 bytes) | AES-256-GCM ciphertext. The key comes from the password by
@@ -37,10 +37,12 @@ export async function writeBackup({ store, target, password, onProgress = () => 
   const files = [];
   const data = new Blob([JSON.stringify({ ...store.book, lockWork: undefined }, null, 1)], { type: 'application/json' });
   files.push({ path: 'finances.json', file: data });
-  try {
-    const dir = await store.dir.getDirectoryHandle('receipts');
-    for await (const f of filesIn(dir, 'receipts/')) files.push({ path: f.path, file: await f.handle.getFile() });
-  } catch (e) { if (e.name !== 'NotFoundError') throw e; }
+  for (const folder of ['receipts', 'invoices']) {
+    try {
+      const dir = await store.dir.getDirectoryHandle(folder);
+      for await (const f of filesIn(dir, `${folder}/`)) files.push({ path: f.path, file: await f.handle.getFile() });
+    } catch (e) { if (e.name !== 'NotFoundError') throw e; }
+  }
   const total = files.reduce((a, f) => a + f.file.size, 0); // close enough for the progress bar
   const paths = new Set();
   const salt = crypto.getRandomValues(new Uint8Array(16));
@@ -83,11 +85,11 @@ export async function writeBackup({ store, target, password, onProgress = () => 
     await target.removeEntry(name).catch(() => {});
     throw e;
   }
-  const lost = store.book.transactions.flatMap((t) => t.receipts).filter((r) => !paths.has(r.path)).length;
-  return { name, files: paths.size, receipts: paths.size - 1, bytes: size, lost, at: created.toISOString() };
+  const lost = [...store.book.transactions.flatMap((t) => t.receipts), ...store.book.invoices.flatMap((i) => i.pdf ?? [])].filter((r) => !paths.has(r.path)).length;
+  return { name, files: paths.size, attached: paths.size - 1, bytes: size, lost, at: created.toISOString() };
 }
 
-const safePath = (p) => p === 'finances.json' || (/^receipts\/[^\\:*?"<>|]+$/.test(p) && !p.split('/').some((x) => x === '' || x === '.' || x === '..'));
+const safePath = (p) => p === 'finances.json' || (/^(receipts|invoices)\/[^\\:*?"<>|]+$/.test(p) && !p.split('/').some((x) => x === '' || x === '.' || x === '..'));
 
 // Opens and checks a whole backup. onFile (optional) receives each file's writer callbacks.
 export async function readBackup({ file, password, onProgress = () => {}, onFile = null }) {

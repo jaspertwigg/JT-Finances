@@ -45,7 +45,7 @@ export function backup() {
       await remember(slot(), dir); S.backupDir = dir;
       busy = false;
       commit((bk) => { bk.backup.check = check; bk.backup.last = { at: r.at, name: r.name, size: r.bytes }; });
-      toast(`Backed up and checked: your data and ${plural(r.receipts, 'receipt file')}.${r.lost ? ` ${plural(r.lost, 'receipt')} could not be found or read in your data folder.` : ''}`);
+      toast(`Backed up and checked: your data and ${plural(r.attached, 'receipt or invoice file', 'receipt and invoice files')}.${r.lost ? ` ${plural(r.lost, 'file')} could not be found or read in your data folder.` : ''}`);
     } catch (e2) {
       busy = false; btn.disabled = false; bar.hidden = true; step.textContent = '';
       if (cancelled(e2)) return;
@@ -62,7 +62,7 @@ export function backup() {
   const again = h('button', { type: 'button', class: 'btn small', hidden: true, onclick: change }, 'Choose the folder again');
   const newPassword = async () => { if (await confirmBox('Change your backup password?', ['New backups will use the new password.', 'Backups you already made still need the old one, so keep it written down.'], 'Change it')) commit((bk) => { bk.backup.check = null; }); };
 
-  return page('Backup', 'One locked file with all your figures and receipts, saved to your external drive.',
+  return page('Backup', 'One locked file with all your figures, receipts and invoices, saved to your external drive.',
     due && notice('warn', due.never ? "You haven't made a backup yet." : `Your last backup was ${due.days} days ago.`),
     h('form', { class: 'panel narrow', onsubmit: run }, h('h2', {}, first ? 'Make your first backup' : 'Back up'),
       first && h('p', {}, 'Choose a password. Without it nobody can open the backup, including you, and it cannot be reset. Write it down and keep it somewhere safe, away from the drive.'),
@@ -95,7 +95,7 @@ export function restoreDialog({ dir, done }) {
       if (dir) await S.store.save().catch(() => {}); // restoring is also the way out when saving is failing
       const r = await restoreBackup({ file: f, password: pw.value, dir: to, seal: dir ? (b) => S.store.seal(b) : undefined, onProgress: (w, x) => { step.textContent = `${w}\u2026`; bar.value = x; } });
       await done(to); d.close();
-      toast(`Restored ${plural(r.transactions, 'transaction')} and ${plural(r.files - 1, 'receipt file')}.`);
+      toast(`Restored ${plural(r.transactions, 'transaction')} and ${plural(r.files - 1, 'receipt or invoice file', 'receipt and invoice files')}.`);
     } catch (e2) { if (!cancelled(e2)) err.textContent = plainError(e2); } finally { btn.disabled = false; busy = false; bar.hidden = true; step.textContent = ''; }
   };
   const d = dialog('Restore from a backup', h('form', { onsubmit: run }, field('Backup file', file, 'It ends in .jtfbackup. Pick the newest date.'), account('JT Finances backup'), field('Backup password', pw), err, bar, step, h('div', { class: 'actions' }, btn)));

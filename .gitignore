@@ -1,6 +1,9 @@
 # This repository is public. Code only: never real financial data.
 node_modules/
 *.jtfbackup
+*.jtfinvoice
+*.pdf
+invoices/
 finances.json
 receipts/
 history/

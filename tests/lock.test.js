@@ -41,6 +41,7 @@ async function folder() {
   const dir = new Dir(), st = new Store(dir);
   await st.create(); await st.load();
   for (const n of [1, 2]) { const t = newTransaction({ desc: `cost ${n}`, amount: -100 * n }); await st.addReceipt(t, photo(n)); st.book.transactions.push(t); }
+  const inv = { id: 'i', number: 'T-1', date: today(), total: 1 }; inv.pdf = await st.addInvoicePdf(inv, 'T-1.pdf', new Uint8Array(300).fill(7)); st.book.invoices.push(inv);
   await st.save();
   return { dir, st };
 }
@@ -55,6 +56,7 @@ async function reopen(dir, ...passwords) {
 async function intact(st) {
   assert.deepEqual(st.book.transactions.map((t) => t.desc), ['cost 1', 'cost 2']);
   for (const [i, t] of st.book.transactions.entries()) assert.deepEqual(new Uint8Array(await (await st.receiptFile(t.receipts[0])).arrayBuffer()), new Uint8Array(5000).fill(i + 1));
+  assert.deepEqual(new Uint8Array(await (await st.receiptFile(st.book.invoices[0].pdf)).arrayBuffer()), new Uint8Array(300).fill(7));
 }
 const lockedCount = (dir) => dir.all().filter(([, b]) => isLocked(b)).length;
 
@@ -118,7 +120,7 @@ test('automatic copies still rescue a damaged data file', async () => {
   assert.ok(isLocked(await readBytes(dir, 'finances.json')));
 });
 test('backups do not depend on the app password', async () => {
-  const { dir, st } = await folder(), drive = new Dir(), take = async (s) => { const r = await writeBackup({ store: s, target: drive, password: 'backup password 1' }); assert.deepEqual([r.receipts, r.lost], [2, 0]); const f = await (await drive.getFileHandle(r.name)).getFile(); drive.kids.clear(); return f; };
+  const { dir, st } = await folder(), drive = new Dir(), take = async (s) => { const r = await writeBackup({ store: s, target: drive, password: 'backup password 1' }); assert.deepEqual([r.attached, r.lost], [3, 0]); const f = await (await drive.getFileHandle(r.name)).getFile(); drive.kids.clear(); return f; };
   const older = await take(st);
   await st.setPassword(PW);
   const newer = await take(st);
@@ -133,5 +135,5 @@ test('backups do not depend on the app password', async () => {
   // A receipt that can't be read is reported, not hidden, and doesn't stop the backup.
   const [y] = (await dir.getDirectoryHandle('receipts')).kids.values(); [...y.kids.values()][0].bytes = (await seal(await makeLock('x'), 'y'));
   const r = await writeBackup({ store: st, target: drive, password: 'backup password 1' });
-  assert.deepEqual([r.receipts, r.lost], [1, 1]);
+  assert.deepEqual([r.attached, r.lost], [2, 1]);
 });

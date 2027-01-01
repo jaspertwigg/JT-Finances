@@ -37,6 +37,13 @@ test('mistakes are caught, and bank details are saved in one place only', () => 
   assert.equal(b.settings.invoice.pay, pay); assert.ok(!JSON.stringify(b.invoices).includes('12345678')); assert.ok(!X.transactionsCsv(b, 2027).includes('12345678'));
   assert.equal(b.settings.abn, ABN); assert.equal(b.settings.invoice.days, 14);
 });
+test('an invoice made elsewhere can be added from a file', () => {
+  const b = L.newBook(), file = (o = {}) => JSON.stringify({ kind: 'jt-finances-invoice', form: form({ number: 'X-0041' }), pay: 'BSB 000-000', total: 117050, pdf: btoa('%PDF-1.4 x'), ...o });
+  const r = V.readInvoiceFile(b, file()); V.saveInvoice(b, r.invoice, r.pay);
+  assert.deepEqual([V.nextNumber(b), b.settings.invoice.pay, r.pdf.length], ['X-0042', 'BSB 000-000', 10]);
+  assert.throws(() => V.readInvoiceFile(b, file()), /already/);
+  const e = L.newBook(); assert.throws(() => V.readInvoiceFile(e, file({ total: 1 })), /add up/); assert.throws(() => V.readInvoiceFile(e, 'x'), /not an invoice/); assert.throws(() => V.readInvoiceFile(e, file({ pdf: btoa('no') })), /damaged/);
+});
 test('an invoice is income only when paid', () => {
   const b = L.newBook(), inv = make(b), income = () => L.fyTotals(b, 'consulting', 2027).income;
   assert.equal(income(), 0); assert.equal(V.invoiceState(b, inv, '2026-12-15').status, 'unpaid'); assert.equal(V.invoiceState(b, inv, '2026-12-16').status, 'overdue');
