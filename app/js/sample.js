@@ -27,6 +27,15 @@ export function sampleBook(now = today()) {
   put(0, 1, 'DEBIT CARD PURCHASE TOOL SHED PERTH AUS', -84.5, null, { source: 'westpac', acct: '456', key: 'w|1' });
   put(1, 20, 'DEBIT CARD PURCHASE TOOL SHED PERTH AUS', -31.2, null, { source: 'westpac', acct: '456', key: 'w|2' });
   put(1, 22, 'DEPOSIT ONLINE 4410233 WANDOO ADVISORY INV 31', 1200, null, { source: 'westpac', acct: '456', key: 'w|3' });
+  const invoice = (number, ago, day, name, items, extra = {}) => {
+    const date = `${addMonths(month, -ago)}-${String(day).padStart(2, '0')}`, due = `${addMonths(month, 1 - ago)}-${String(day).padStart(2, '0')}`;
+    const lines = items.map(([desc, qty, rate]) => ({ desc, qty, rate: rate * 100, amount: Math.round(qty * rate * 100) }));
+    b.invoices.push({ id: number, number, biz: 'consulting', date, due, from: { name: b.settings.ownerName, abn: b.settings.abn, address: '1 Example Street\nPerth WA 6000', email: 'hello@example.com', phone: '' }, client: { name, contact: '', address: '2 Sample Road\nFremantle WA 6160', email: 'accounts@example.com', abn: '' }, reference: '', items: lines, total: lines.reduce((a, l) => a + l.amount, 0), notes: '', ...extra });
+  };
+  Object.assign(b.settings, { ownerName: 'Sam Example', abn: '51 824 753 556', invoice: { address: '1 Example Street\nPerth WA 6000', email: 'hello@example.com', phone: '', days: 14 } });
+  invoice('INV-030', 3, 10, 'Mallee Research', [['Research report', 1, 1850]]);
+  invoice('INV-031', 2, 12, 'Wandoo Advisory', [['Workshop planning', 8, 150]]);
+  invoice('INV-032', 1, 28, 'Harbour Planning Co', [['Site review and report', 12.5, 160], ['Travel', 1, 85]]);
   b.setAside.push({ id: 'a1', date: `${addMonths(month, -1)}-28`, amount: 250000, note: 'Moved to savings' });
   b.settings.accounts = ['456'];
   return b;

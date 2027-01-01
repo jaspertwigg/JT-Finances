@@ -25,7 +25,7 @@ h1, h2 { font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-s
 h1 { font-size: 28px; font-weight: 600; }
 h2 { font-size: 17px; font-weight: 600; }
 p { margin: 0; max-width: 68ch; }
-button, input, select { font: inherit; color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--main); outline-offset: 2px; }
 .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .in { color: var(--in); } .neg { color: var(--bad); }
@@ -84,9 +84,9 @@ details summary { cursor: pointer; } details p { margin-top: 8px; }
 .link { background: none; border: 0; padding: 0; color: var(--main); cursor: pointer; text-align: left; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 .link.desc { color: inherit; text-decoration: none; overflow-wrap: anywhere; } .link.desc:hover { text-decoration: underline; } .link.quiet { color: var(--soft); }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; } .push { margin-left: auto; }
-input:not([type=checkbox]):not([type=radio]):not([type=file]), select { background: var(--panel); border: 1px solid var(--soft); border-radius: 6px; padding: 7px 10px; min-width: 0; }
+input:not([type=checkbox]):not([type=radio]):not([type=file]), select, textarea { background: var(--panel); border: 1px solid var(--soft); border-radius: 6px; padding: 7px 10px; min-width: 0; }
 input[type=checkbox], input[type=radio] { accent-color: var(--main); width: 16px; height: 16px; margin: 0; flex: none; }
-.field { display: grid; gap: 4px; } .field-label { font-weight: 600; font-size: 14px; } .field > input, .field > select { width: 100%; }
+.field { display: grid; gap: 4px; } .field-label { font-weight: 600; font-size: 14px; } .field > input, .field > select, .field > textarea { width: 100%; }
 fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; min-width: 0; } fieldset.panel { border: 1px solid var(--line); padding: 16px 20px; }
 legend { font-weight: 600; font-size: 14px; padding: 0; margin-bottom: 6px; } fieldset.panel legend { float: left; width: 100%; }
 .check { display: flex; gap: 8px; align-items: center; } .check.tight { font-size: 13px; }
@@ -102,7 +102,7 @@ progress { width: 100%; accent-color: var(--main); }
 
 /* labels */
 .tags { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.tag { display: inline-block; border-radius: 5px; padding: 1px 8px; font-size: 13px; background: var(--hover); color: var(--soft); white-space: nowrap; } .tag.todo { background: var(--warn-soft); color: var(--warn); }
+.tag { display: inline-block; border-radius: 5px; padding: 1px 8px; font-size: 13px; background: var(--hover); color: var(--soft); white-space: nowrap; } .tag.todo { background: var(--warn-soft); color: var(--warn); } .tag.late { background: var(--bad-soft); color: var(--bad); } .tag.good { background: var(--main-soft); color: var(--main); }
 .tag.tone1 { background: var(--t1s); color: var(--t1); } .tag.tone2 { background: var(--t2s); color: var(--t2); } .tag.tone3 { background: var(--t3s); color: var(--t3); } .tag.tone4 { background: var(--t4s); color: var(--t4); } .tag.tone5 { background: var(--t5s); color: var(--t5); } .tag.tone6 { background: var(--t6s); color: var(--t6); }
 .biz.tone1, .pickbiz.tone1 { color: var(--t1); } .biz.tone2, .pickbiz.tone2 { color: var(--t2); } .biz.tone3, .pickbiz.tone3 { color: var(--t3); } .biz.tone4, .pickbiz.tone4 { color: var(--t4); } .biz.tone5, .pickbiz.tone5 { color: var(--t5); } .biz.tone6, .pickbiz.tone6 { color: var(--t6); }
 .pickbiz { border-color: currentColor; font-weight: 600; } .pickbiz:hover { background: var(--hover); border-color: currentColor; }
@@ -138,6 +138,12 @@ main .list tbody tr:has(.desc) { cursor: pointer; }
 .candidates { list-style: none; margin: 0; padding: 0; max-height: 42vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; } .candidates li + li { border-top: 1px solid var(--line); } .candidates li.hint { padding: 12px; }
 .candidates button { width: 100%; display: flex; justify-content: space-between; gap: 12px; text-align: left; background: none; border: 0; padding: 9px 12px; cursor: pointer; } .candidates button:hover { background: var(--hover); } .candidates button > span:first-child { display: grid; } .candidates strong { font-weight: 600; }
 
+/* invoices */
+textarea { resize: vertical; field-sizing: content; }
+.pair, .four { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; align-items: start; } .four { grid-template-columns: repeat(4, minmax(0, 1fr)); } .stack { display: grid; gap: 12px; }
+.inv-lines { display: grid; gap: 8px; } .inv-line { display: grid; grid-template-columns: minmax(0, 1fr) 130px 120px 110px 32px; gap: 10px; align-items: center; } .inv-line.head { font-size: 13px; color: var(--soft); } .inv-line > .num, .inv-line.head > :nth-child(4) { text-align: right; }
+.inv-total { align-items: center; padding-right: 42px; } .inv-total strong { font-size: 18px; margin-left: 10px; } .mine[open] { display: grid; gap: 12px; } .mine summary { font-weight: 600; font-size: 14px; } .mine .pair { margin-top: 10px; }
+
 /* pop-ups */
 dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); padding: 0; width: min(660px, calc(100vw - 40px)); max-height: calc(100vh - 40px); box-shadow: 0 16px 50px rgb(0 0 0 / .25); }
 dialog.wide { width: min(980px, calc(100vw - 40px)); } dialog::backdrop { background: rgb(10 20 16 / .45); }
@@ -154,7 +160,7 @@ dialog.wide { width: min(980px, calc(100vw - 40px)); } dialog::backdrop { backgr
 @media (max-width: 1080px) { .todo-row { grid-template-columns: 1fr auto; } .pick { grid-column: 1 / -1; justify-content: flex-start; } }
 @media (max-width: 800px) {
   .shell { grid-template-columns: 1fr; grid-template-rows: auto 1fr; } .side { height: auto; min-height: 0; } nav { padding: 10px; border-right: 0; border-bottom: 1px solid var(--line); } nav ul { display: flex; overflow-x: auto; } nav li.low { margin: 0; } nav li button { white-space: nowrap; gap: 6px; } .brand, .save { padding: 4px 12px; }
-  main { padding: 20px 16px 40px; } .two, .match, .grid3, .grid3.withbtn { grid-template-columns: 1fr; } .panel.flush { overflow-x: auto; }
+  main { padding: 20px 16px 40px; } .two, .match, .pair, .four, .grid3, .grid3.withbtn { grid-template-columns: 1fr; } .panel.flush { overflow-x: auto; }
 }
 @media print {
   :root { color-scheme: light; --bg: #fff; --panel: #fff; --ink: #000; --soft: #444; --line: #bbb; --hover: #f4f4f4; --bad: #000; --t1: #000; --t2: #000; --t3: #000; --t4: #000; --t5: #000; --t6: #000; }

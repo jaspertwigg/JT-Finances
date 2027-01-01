@@ -6,6 +6,7 @@ import { overview } from './views/overview.js';
 import { transactions } from './views/transactions.js';
 import { importPage } from './views/import.js';
 import { receipts, resetPhotos } from './views/receipts.js';
+import { invoices } from './views/invoices.js';
 import { tax } from './views/tax.js';
 import { year } from './views/year.js';
 import { backup, restoreDialog, isBusy } from './views/backup.js';
@@ -14,7 +15,7 @@ import { account } from './views/parts.js';
 
 const root = document.getElementById('app');
 const PAGES = [
-  ['overview', 'Overview', overview], ['transactions', 'Transactions', transactions], ['import', 'Import', importPage], ['receipts', 'Receipts', receipts],
+  ['overview', 'Overview', overview], ['transactions', 'Transactions', transactions], ['invoices', 'Invoices', invoices], ['import', 'Import', importPage], ['receipts', 'Receipts', receipts],
   ['tax', 'Tax & GST', tax], ['year', 'For my accountant', year], ['backup', 'Backup', backup], ['settings', 'Settings', () => settings({ closeFolder, install })],
 ];
 
@@ -132,7 +133,7 @@ async function lockNow() {
   if (isBusy()) { toast('Please wait for the backup to finish.'); return; }
   const st = S.store;
   try { await st.save(); } catch { return; }
-  await st.close(); S.store = null; onDraw(() => {}); resetPhotos(); document.querySelector('.toast')?.remove();
+  await st.close(); S.store = null; S.howToPay = ''; onDraw(() => {}); resetPhotos(); document.querySelector('.toast')?.remove();
   await openDir(st.dir).catch((e) => trouble(st.dir, e));
 }
 function use(st) { S.store = st; S.page = 'overview'; S.filter = 'todo'; S.search = ''; S.importing = null; resetPhotos(); st.onstatus = bars; onDraw(shell); refresh(); }
@@ -154,7 +155,7 @@ async function closeFolder() {
   if (isBusy()) { toast('Please wait for the backup to finish.'); return; }
   const st = S.store;
   if (!st.sample) { try { await st.save(); } catch { return; } await forget('data'); }
-  await st.close(); S.store = null; onDraw(() => {}); await start();
+  await st.close(); S.store = null; S.howToPay = ''; onDraw(() => {}); await start();
 }
 
 // ---------- installing and updating ----------

@@ -17,17 +17,17 @@ export const CATEGORIES = [
      auto: true when labelled from memory
      category, note, receipts: [{ path, name, type, size, hash }],
      source: 'manual' | 'westpac' | 'stripe', key (for spotting repeats), acct, importId, payoutId }
-   Invoices can be added later as book.invoices, with an invoiceId on the transaction that paid it. */
+     invoiceId: the invoice this payment settles, if any. See invoices.js for what an invoice holds. */
 
 export function newBook() {
   return {
     app: 'jt-finances', format: FORMAT, createdAt: new Date().toISOString(),
-    settings: { taxRates: {}, taxBasis: 'profit', stripeBusiness: 'jt-woodward', ownerName: '', abn: '', accounts: [] },
+    settings: { taxRates: {}, taxBasis: 'profit', stripeBusiness: 'jt-woodward', ownerName: '', abn: '', accounts: [], invoice: { address: '', email: '', phone: '', days: 14 } },
     businesses: [
       { id: 'consulting', name: 'Consulting', tone: 1 },
       { id: 'jt-woodward', name: 'J.T. Woodward', tone: 2 },
     ],
-    transactions: [], rules: {}, imports: [], setAside: [], usedPhotos: [],
+    transactions: [], rules: {}, imports: [], setAside: [], usedPhotos: [], invoices: [],
     backup: { last: null, check: null },
   };
 }
@@ -38,7 +38,7 @@ export function openBook(raw) {
   }
   if (raw.format > FORMAT) throw new Error('This data was saved by a newer version of the app. Close the app, open it again to update, then retry.');
   const fresh = newBook();
-  return { ...fresh, ...raw, settings: { ...fresh.settings, ...raw.settings }, backup: { ...fresh.backup, ...raw.backup } };
+  return { ...fresh, ...raw, settings: { ...fresh.settings, ...raw.settings, invoice: { ...fresh.settings.invoice, ...raw.settings?.invoice } }, backup: { ...fresh.backup, ...raw.backup } };
 }
 
 export const isLabelled = (t) => !!t.label;
@@ -195,7 +195,7 @@ export function unmatchedStripeDeposits(book) {
 }
 
 export function backupDue(book, now = Date.now()) {
-  if (!book.transactions.length) return null;
+  if (!book.transactions.length && !book.invoices.length) return null;
   const last = book.backup.last ? Date.parse(book.backup.last.at) : null;
   if (last === null) return { never: true };
   const days = Math.floor((now - last) / 86400000);

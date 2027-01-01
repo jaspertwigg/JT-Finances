@@ -2,6 +2,7 @@ import { h } from '../dom.js';
 import { S, book, go } from '../state.js';
 import { fmt, fmtWhole, fyLabel, plural, showDate } from '../core.js';
 import { fyTotals, unlabelled, taxPosition, gstPosition, backupDue, unmatchedStripeDeposits } from '../ledger.js';
+import { owedNow } from '../invoices.js';
 import { page, money, yearPicker, notice, meter } from './parts.js';
 import { editTransaction } from './editor.js';
 
@@ -18,6 +19,8 @@ function todo() {
   if (g.level !== 'ok') out.push(notice(g.level === 'watch' ? 'warn' : 'bad', `GST threshold: ${gstText(g)}`, 'See GST', () => go('tax')));
   if (u.count) out.push(notice('info', `${plural(u.count, 'transaction')} to label. ${u.count === 1 ? "It isn't" : "They aren't"} in the figures below yet.`, 'Label them', () => go('transactions', { filter: 'todo', search: '', biz: '' })));
   if (lost.length) out.push(notice('warn', `${plural(lost.length, 'Stripe deposit')} in your bank (latest ${showDate(lost.map((t) => t.date).sort().pop())}) ${lost.length === 1 ? 'has' : 'have'} no matching Stripe file, so those sales aren't counted yet.`, 'Import Stripe file', () => go('import')));
+  const late = owedNow(b);
+  if (late.lateCount) out.push(notice('warn', `${plural(late.lateCount, 'invoice')} overdue, ${fmt(late.late)} in total.`, 'See invoices', () => go('invoices')));
   if (due && !S.store.sample) out.push(notice('warn', due.never ? "You haven't made a backup yet." : `Your last backup was ${due.days} days ago.`, 'Back up', () => go('backup')));
   return out.length ? h('section', { class: 'notices', 'aria-label': 'Things to do' }, out) : null;
 }

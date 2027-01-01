@@ -58,7 +58,7 @@ export function transactions() {
           h('thead', {}, h('tr', {}, h('th', {}, 'Date'), h('th', {}, 'Description'), h('th', {}, 'Belongs to'), h('th', {}, 'Category'), h('th', {}, 'Receipt'), h('th', { class: 'right' }, 'Amount'))),
           h('tbody', {}, shown.map((t) => h('tr', { onclick: (e) => { if (!e.target.closest('button')) editTransaction(t.id); } },
             h('td', { class: 'nowrap' }, showDate(t.date)),
-            h('td', {}, h('button', { type: 'button', class: 'link desc', onclick: () => editTransaction(t.id) }, t.desc), t.note && h('div', { class: 'hint' }, t.note)),
+            h('td', {}, h('button', { type: 'button', class: 'link desc', onclick: () => editTransaction(t.id) }, t.desc), t.invoiceId && h('div', { class: 'hint' }, `Invoice ${b.invoices.find((i) => i.id === t.invoiceId)?.number ?? ''}`), t.note && h('div', { class: 'hint' }, t.note)),
             h('td', {}, labelTags(t), t.auto && t.source === 'westpac' && isBusiness(t) && h('div', { class: 'hint' }, 'labelled for you')),
             h('td', {}, t.category || ''), h('td', { class: 'nowrap' }, t.receipts.length ? plural(t.receipts.length, 'receipt') : ''),
             h('td', { class: 'right' }, money(t.amount, t.amount > 0 && isBusiness(t) ? 'in' : ''))))))),

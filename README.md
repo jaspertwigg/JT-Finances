@@ -41,6 +41,18 @@ Open Transactions, then "To label". Click the business each line belongs to. The
 - **Split or edit** shares a cost by percentage. Anything under 100% is treated as personal.
 - **Not business** is for personal spending, tax payments, and moving your own money in or out.
 
+## Invoices
+
+Open Invoices and click **New invoice**. Fill in the form and click **Make invoice**. The PDF goes to your Downloads folder, ready to email.
+
+- **First time:** set the invoice number so it follows on from your last one. After that the app counts up for you. Your own details are remembered too.
+- **Repeat clients:** start typing the name and pick it to fill in the rest. "Use again" on an old invoice copies all of it.
+- **How to pay:** type your bank details here. They're printed on the PDF but never saved, so you'll need them again next time you open the app.
+- **When you're paid:** import your Westpac file, then click **Record payment** and pick the deposit. An invoice only counts as income once it's paid.
+- **Mistakes:** open the invoice and choose Change. Cancelled invoices stay in the list, so your numbering has no unexplained gaps.
+
+Invoices don't charge GST and don't say "Tax invoice", because only a business registered for GST can use those words.
+
 ## Receipts
 
 Open Receipts and choose the OneDrive folder your iPhone photos arrive in. Click a photo, then the cost it belongs to. The app copies it into your data folder and leaves the original alone.
@@ -98,4 +110,4 @@ Plain HTML, CSS and JavaScript in `app/`, with no build step and no dependencies
 - `js/views/`: one file per screen.
 - Run the tests with `node --test` (Node 22 or later).
 - **Every release:** change `VERSION` in `app/sw.js`, and add any new file to its list. Pushing to `main` runs the tests and deploys.
-- Invoices are planned. They can live in `book.invoices`, with an `invoiceId` on the transaction that paid each one.
+- `js/invoices.js`: invoice numbering, checks and payments. `js/invoice-layout.js`: how an invoice looks. `js/pdf.js`: writes the PDF file.

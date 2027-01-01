@@ -4,6 +4,7 @@ import { fyOf, today } from './core.js';
 export const S = {
   store: null, page: 'overview', fy: fyOf(today()), filter: 'todo', search: '', biz: '', limit: 200,
   importing: null, photosDir: null, backupDir: null, installPrompt: null, updateReady: null,
+  howToPay: '', // bank details for invoices. Kept only while the app is open, never saved.
 };
 export const book = () => S.store.book;
 

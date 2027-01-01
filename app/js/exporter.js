@@ -6,7 +6,7 @@ const dollars = (c) => c / 100;
 
 export function transactionsCsv(book, fy) {
   const biz = book.businesses;
-  const head = ['Date', 'Description', 'Type', 'Category', 'Total amount', ...biz.map((b) => `${b.name} share`), 'Not business share', 'Split', 'Source', 'Receipts', 'Note', 'Reference'];
+  const head = ['Date', 'Description', 'Type', 'Category', 'Total amount', ...biz.map((b) => `${b.name} share`), 'Not business share', 'Split', 'Source', 'Receipts', 'Note', 'Invoice', 'Reference'];
   const rows = book.transactions.filter((t) => fyOf(t.date) === fy).sort((a, b) => a.date.localeCompare(b.date)).map((t) => {
     const refund = t.kind === 'income' ? t.amount < 0 : t.amount > 0;
     const type = !t.label ? 'NOT LABELLED' : t.label.ignore ? 'Not business' : (t.kind === 'income' ? 'Income' : 'Expense') + (refund ? ' (refund)' : '');
@@ -15,7 +15,7 @@ export function transactionsCsv(book, fy) {
       ...biz.map((b) => dollars(shareOf(t, b.id))),
       t.label ? dollars(t.amount - (isBusiness(t) ? shareOf(t) : 0)) : '',
       isBusiness(t) ? t.label.shares.map((s) => `${biz.find((b) => b.id === s.biz)?.name ?? s.biz} ${s.pct}%`).join(' / ') : '',
-      { manual: 'Typed in', westpac: 'Westpac', stripe: 'Stripe' }[t.source], t.receipts.map((r) => r.path).join('; '), t.note || '', t.id,
+      { manual: 'Typed in', westpac: 'Westpac', stripe: 'Stripe' }[t.source], t.receipts.map((r) => r.path).join('; '), t.note || '', book.invoices.find((i) => i.id === t.invoiceId)?.number ?? '', t.id,
     ];
   });
   return toCsv([head, ...rows]);
