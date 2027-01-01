@@ -6,6 +6,9 @@ import * as I from '../app/js/importers.js';
 import * as X from '../app/js/exporter.js';
 import { encode, textWidth, wrap, unprintable } from '../app/js/pdf.js';
 import { invoicePdf } from '../app/js/invoice-layout.js';
+import { readPdfText } from '../app/js/pdf-read.js';
+import { readInvoicePdf } from '../app/js/invoice-read.js';
+import { deflateSync } from 'node:zlib';
 
 const ABN = '51 824 753 556'; // the ATO's published example
 const form = (o = {}) => ({
@@ -77,4 +80,31 @@ test('PDF file is well formed, over several pages', () => {
   const start = Number(/startxref\n(\d+)/.exec(s)[1]); assert.equal(s.slice(start, start + 4), 'xref');
   s.slice(start).match(/\d{10} 00000 n/g).forEach((l, i) => assert.ok(s.slice(Number(l.slice(0, 10))).startsWith(`${i + 1} 0 obj`)));
   assert.ok(s.match(/\/Type \/Page /g).length > 1);
+});
+
+test('an invoice PDF reads back into the same details', async () => {
+  const items = Array.from({ length: 30 }, (_, i) => ({ desc: `Made-up line ${i}${i % 4 ? '' : ' with a long description that needs to wrap on to a second or even a third line of the table, (really)'}`, qty: '2.5', rate: '1234.50' }));
+  for (const o of [{}, { items, reference: 'PO 12345678901', notes: 'Thanks', client: { name: 'Example Pty Ltd', contact: 'Jo', address: '1 Test St\nPerth', email: 'a@example.com', abn: ABN } }]) {
+    const inv = make(L.newBook(), o), r = await readInvoicePdf(invoicePdf(inv, { pay: 'Account name: Sam\nBSB: 000-000' }));
+    assert.ok(r.found); assert.equal(r.total, inv.total); assert.equal(r.pay, 'Account name: Sam\nBSB: 000-000');
+    const again = V.readInvoice(L.newBook(), { ...r.form, biz: 'consulting' }).invoice;
+    assert.deepEqual({ ...again, id: inv.id }, inv);
+  }
+});
+test('PDFs packed the way other programs do it, and ones that cannot be read', async () => {
+  const z = (s) => deflateSync(Buffer.from(s, 'latin1')).toString('latin1'), stream = (d, s) => `<< ${d} /Length ${s.length} >>\nstream\r\n${s}\nendstream`;
+  const packed = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 /Resources << /Font << /F1 4 0 R >> >> >>', '<< /Type /Page /Parent 2 0 R /Contents [6 0 R] >>', '<< /Type /Font /Subtype /Type0 /ToUnicode 7 0 R >>'];
+  let at = 0; const index = packed.map((p, i) => { const s = `${i + 1} ${at}`; at += p.length + 1; return s; }).join(' ') + ' ';
+  const pdf = `%PDF-1.5\n5 0 obj\n${stream(`/Type /ObjStm /N 4 /First ${index.length} /Filter /FlateDecode`, z(index + packed.join(' ')))}\nendobj\n6 0 obj\n${stream('/Filter [/FlateDecode]', z('q 2 0 0 2 0 0 cm BT /F1 10 Tf 1 0 0 1 20 300 Tm [<0001> -50 <0002>] TJ 200 0 Td (\\000\\001) Tj ET Q'))}\nendobj\n7 0 obj\n${stream('', '1 beginbfrange <0001> <0002> <0048> endbfrange')}\nendobj\n`;
+  const read = await readPdfText(Uint8Array.from(Buffer.from(pdf, 'latin1')));
+  assert.deepEqual(read.map((t) => [t.text, t.x, t.y]), [['HI', 40, -600], ['H', 440, -600]]);
+  for (const junk of ['', '%PDF-1.4 nothing', pdf.slice(0, 200), '%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 1 0 R >>\n', `${pdf} trailer << /Encrypt 9 0 R >>`]) {
+    const r = await readInvoicePdf(Uint8Array.from(Buffer.from(junk, 'latin1'))); assert.deepEqual([r.found, r.total], [false, null]);
+  }
+});
+test('adding an old invoice later changes neither your numbering nor your details', () => {
+  const b = L.newBook(); V.saveInvoice(b, V.readInvoice(b, form()).invoice, 'new bank');
+  const old = V.readInvoice(b, form({ number: 'INV-002', date: '2026-01-01', due: '2026-01-15', from: { ...form().from, address: 'Old address' } })).invoice;
+  V.saveInvoice(b, { ...old, earlier: true }, 'old bank');
+  assert.deepEqual([V.nextNumber(b), b.settings.invoice.pay, b.settings.invoice.address], ['INV-010', 'new bank', '']);
 });

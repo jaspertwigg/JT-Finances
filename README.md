@@ -46,7 +46,7 @@ Open Transactions, then "To label". Click the business each line belongs to. The
 Open Invoices and click **New invoice**. Fill in the form and click **Make invoice**. The PDF goes to your Downloads folder, ready to email. A copy of every invoice is kept in your data folder and included in your backups.
 
 - **Invoice numbers** count up from your last invoice. Your own details are remembered too.
-- **Earlier invoice:** "Add an earlier invoice from a file" adds one that was prepared for the app as a `.jtfinvoice` file.
+- **Earlier invoices:** drag the PDF on to the Invoices screen. The app fills in the details from it for you to check, then keeps the PDF as it is. It reads your own invoice design best. With a scan or another design you may need to type some of it in.
 - **Repeat clients:** start typing the name and pick it to fill in the rest. "Use again" on an old invoice copies all of it.
 - **How to pay:** type your bank details here once. They're saved in your data folder and printed on every invoice. Check them carefully the first time.
 - **When you're paid:** import your Westpac file, then click **Record payment** and pick the deposit. An invoice only counts as income once it's paid.
@@ -111,4 +111,4 @@ Plain HTML, CSS and JavaScript in `app/`, with no build step and no dependencies
 - `js/views/`: one file per screen.
 - Run the tests with `node --test` (Node 22 or later).
 - **Every release:** change `VERSION` in `app/sw.js`, and add any new file to its list. Pushing to `main` runs the tests and deploys.
-- `js/invoices.js`: invoice numbering, checks and payments. `js/invoice-layout.js`: how an invoice looks. `js/pdf.js`: writes the PDF file.
+- `js/invoices.js`: invoice numbering, checks and payments. `js/invoice-layout.js`: how an invoice looks. `js/pdf.js`: writes the PDF file. `js/pdf-read.js` and `js/invoice-read.js`: read an earlier invoice's PDF.

@@ -8,6 +8,7 @@ import { newTransaction } from './ledger.js';
      client: { name, contact, address, email, abn },
      reference, items: [{ desc, qty, rate (cents), amount (cents) }], total (cents), notes,
      pdf: { path, name, type, size }    the copy kept in the data folder, exactly as it was sent
+     earlier: true when it was made somewhere else, so its own PDF is always kept and never redrawn
      void: true when cancelled. The number stays used, so there are no unexplained gaps. }
    An invoice never counts as income. Income is the payment: a transaction with this invoice's id as invoiceId.
    Bank details are kept once, in settings.invoice.pay, and printed on every PDF. Paul chose this on purpose:
@@ -16,9 +17,10 @@ import { newTransaction } from './ledger.js';
 export const FIRST_NUMBER = 'INV-001';
 const sameNumber = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-// One more than the last invoice made, keeping its style: INV-009 is followed by INV-010.
+// One more than the newest invoice by date, keeping its style: INV-009 is followed by INV-010.
+// By date, so that adding an old invoice later doesn't send the numbers backwards.
 export function nextNumber(book) {
-  let n = book.invoices.at(-1)?.number;
+  let n = book.invoices.reduce((a, i) => (a && i.date < a.date ? a : i), null)?.number;
   if (!n) return FIRST_NUMBER;
   do {
     const m = /^(.*?)(\d+)(\D*)$/.exec(n);
@@ -80,15 +82,24 @@ export function readInvoice(book, form, old = null) {
   return { invoice: {
     id: old?.id ?? newId(), number, biz: form.biz, date: form.date, due: form.due,
     from: pick(form.from, ['name', 'abn', 'address', 'email', 'phone']), client: pick(form.client, ['name', 'contact', 'address', 'email', 'abn']),
-    reference: t(form.reference), items, total, notes: t(form.notes),
+    reference: t(form.reference), items, total, notes: t(form.notes), ...(old?.earlier ? { earlier: true } : {}),
   } };
 }
 
+// An earlier invoice only fills in your details when it is the first one here, since they may have changed since.
 export function saveInvoice(book, invoice, pay = '') {
   const i = book.invoices.findIndex((x) => x.id === invoice.id);
   if (i < 0) book.invoices.push(invoice); else book.invoices[i] = invoice;
   const { name, abn, ...rest } = invoice.from;
-  Object.assign(book.settings, { ownerName: name, abn, invoice: { ...rest, days: daysBetween(invoice.date, invoice.due), pay: pay.trim() } });
+  const set = book.settings;
+  if (invoice.earlier) {
+    if (book.invoices.length > 1) return;
+    set.ownerName ||= name; set.abn ||= abn;
+    for (const k of ['address', 'email', 'phone']) set.invoice[k] ||= rest[k];
+    set.invoice.pay ||= pay.trim();
+    return;
+  }
+  Object.assign(set, { ownerName: name, abn, invoice: { ...rest, days: daysBetween(invoice.date, invoice.due), pay: pay.trim() } });
 }
 
 /* An invoice made somewhere else, prepared as a file: { kind: 'jt-finances-invoice', form, pay, total (cents), pdf (base64) }.
@@ -102,7 +113,7 @@ export function readInvoiceFile(book, text) {
   if (r.invoice.total !== f.total) throw new Error("The lines in this invoice file don't add up to its total, so it was not added.");
   const pdf = Uint8Array.from(atob(f.pdf), (c) => c.charCodeAt(0));
   if (new TextDecoder().decode(pdf.subarray(0, 5)) !== '%PDF-') throw new Error('The PDF inside this invoice file is damaged.');
-  return { invoice: r.invoice, pay: f.pay ?? '', pdf };
+  return { invoice: { ...r.invoice, earlier: true }, pay: f.pay ?? '', pdf };
 }
 
 // Everyone invoiced so far, with the details last used for each.
