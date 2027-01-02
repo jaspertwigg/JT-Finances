@@ -4,7 +4,7 @@ import { showDate, today, plural, daysBetween } from '../core.js';
 import { remember, recallHandle, allowed, filesIn } from '../storage.js';
 import { isBusiness } from '../ledger.js';
 import { page, money, notice } from './parts.js';
-import { editTransaction, attach, receiptOk } from './editor.js';
+import { editTransaction, addReceipts, onFiles, receiptOk, NOT_RECEIPT } from './editor.js';
 
 const slot = () => (S.store.sample ? 'sample-photos' : 'photos');
 const idOf = (f) => `${f.name}|${f.size}|${f.lastModified}`;
@@ -52,32 +52,64 @@ function thumb(p) {
 
 const day = (ms) => today(new Date(ms));
 
-async function openPhoto(p) {
+// Asks which cost a photo belongs to. Gives back 'added', 'skipped', or 'closed' if the box was just closed.
+// dropped is set for a file dragged in: { of: '2 of 3' or '', notes: [] }.
+async function openPhoto(p, dropped = null) {
   let file;
-  try { file = await p.handle.getFile(); } catch (e) { toast(plainError(e)); return; }
+  try { file = await p.handle.getFile(); } catch (e) { toast(plainError(e)); return 'skipped'; }
   const url = URL.createObjectURL(file);
   const taken = day(p.when);
-  let q = '';
+  let q = '', outcome = 'closed', finish;
+  const finished = new Promise((r) => { finish = r; });
+  const end = (how) => { outcome = how; d.close(); };
   const used = () => commit((b) => { if (!b.usedPhotos.includes(p.id)) b.usedPhotos.push(p.id); });
-  const list = h('ul', { class: 'candidates' });
+  const list = h('ul', { class: 'candidates' }), error = h('p', { class: 'error', role: 'alert' });
   const draw = () => {
     const all = book().transactions.filter((t) => t.amount < 0 && !t.label?.ignore && (t.source !== 'stripe') && (!q || `${t.desc} ${(Math.abs(t.amount) / 100).toFixed(2)}`.toLowerCase().includes(q)));
     all.sort((a, b) => (a.receipts.length > 0) - (b.receipts.length > 0) || Math.abs(daysBetween(a.date, taken)) - Math.abs(daysBetween(b.date, taken)));
-    list.replaceChildren(...(all.length ? all.slice(0, 30).map((t) => h('li', {}, h('button', { type: 'button', onclick: async (e) => {
-      e.currentTarget.disabled = true;
-      const draft = structuredClone(t);
-      if (await attach(draft, [file])) { d.close(); return; }
-      commit((b) => { b.transactions.find((x) => x.id === t.id).receipts = draft.receipts; });
-      used(); d.close(); toast(`Receipt added to \u201c${t.desc}\u201d.`);
+    list.replaceChildren(...(all.length ? all.slice(0, 30).map((t) => h('li', {}, h('button', { type: 'button', onclick: async () => {
+      error.textContent = ''; list.inert = true;
+      const r = await addReceipts(t.id, [file]);
+      if (r.failed) { error.textContent = r.text; list.inert = false; return; }
+      used(); end('added');
+      if (dropped?.of) dropped.notes.push(...r.said); else toast(r.text);
     } }, h('span', {}, h('strong', {}, t.desc), h('span', { class: 'hint' }, `${showDate(t.date)}${t.receipts.length ? ', already has a receipt' : ''}`)), money(t.amount)))) : [h('li', { class: 'hint' }, 'No matching costs.')]));
   };
   const heic = /\.hei[cf]$/i.test(p.name);
-  const d = dialog('Which cost is this receipt for?', h('div', { class: 'match' },
+  const addNew = () => {
+    let saved = false;
+    outcome = null; d.close();
+    editTransaction(null, { date: taken, files: [file], onsaved: (b, failed) => { if (!failed) { saved = true; if (!b.usedPhotos.includes(p.id)) b.usedPhotos.push(p.id); } }, onclose: () => finish(saved ? 'added' : 'skipped') });
+  };
+  const d = dialog(`Which cost is this receipt for?${dropped?.of ? ` (${dropped.of})` : ''}`, h('div', { class: 'match' },
     h('div', {}, heic ? h('p', { class: 'empty' }, "Edge can't show iPhone HEIC photos, but you can still attach this one. The note on the Receipts page explains how to fix it for new photos.") : /\.pdf$/i.test(p.name) ? h('iframe', { src: url, class: 'viewer', title: p.name }) : h('img', { src: url, class: 'viewer', alt: 'Receipt photo' }), h('p', { class: 'hint' }, `${p.name}, ${showDate(taken)}`)),
-    h('div', {}, field('Find the cost', h('input', { type: 'search', placeholder: 'Name or amount', oninput: (e) => { q = e.target.value.trim().toLowerCase(); draw(); } })), list,
-      h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn', onclick: () => { d.close(); editTransaction(null, { date: taken, files: [file], onsaved: (b, failed) => { if (!failed) b.usedPhotos.push(p.id); } }); } }, 'Add a new cost'),
-        h('button', { type: 'button', class: 'btn quiet', onclick: () => { used(); d.close(); toast('Hidden from this list.'); } }, 'Not a receipt')))), { wide: true, onclose: () => URL.revokeObjectURL(url) });
+    h('div', {}, field('Find the cost', h('input', { type: 'search', placeholder: 'Name or amount', oninput: (e) => { q = e.target.value.trim().toLowerCase(); draw(); } })), list, error,
+      h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn', onclick: addNew }, 'Add a new cost'),
+        dropped ? h('button', { type: 'button', class: 'btn quiet', onclick: () => end('skipped') }, dropped.of ? 'Skip this one' : 'Cancel')
+          : h('button', { type: 'button', class: 'btn quiet', onclick: () => { used(); end('skipped'); toast('Hidden from this list.'); } }, 'Not a receipt')))), { wide: true, onclose: () => { URL.revokeObjectURL(url); if (outcome) finish(outcome); } });
   draw();
+  return finished;
+}
+
+// Receipts dragged in from File Explorer, or picked with the button. They're matched one at a time.
+let adding = false;
+async function addFiles(files) {
+  if (adding || !files.length) return;
+  const good = files.filter(receiptOk);
+  if (!good.length) { toast(NOT_RECEIPT); return; }
+  adding = true;
+  const many = good.length > 1, notes = good.length < files.length ? [NOT_RECEIPT] : [];
+  let added = 0;
+  try {
+    for (const [i, file] of good.entries()) {
+      // The same details as a photo found in the folder, so it drops off that list once it's used.
+      const how = await openPhoto({ handle: { getFile: async () => file }, name: file.name, id: idOf(file), when: file.lastModified }, { of: many ? `${i + 1} of ${good.length}` : '', notes });
+      if (how === 'added') added++;
+      if (how === 'closed') break;
+    }
+  } finally { adding = false; }
+  const missed = files.length - added;
+  if (files.length > 1) toast([`${added ? plural(added, 'receipt') : 'No receipts'} added${added && missed ? `, ${missed} not added` : ''}.`, ...notes].join(' '));
 }
 
 export function receipts() {
@@ -95,10 +127,13 @@ export function receipts() {
     h('ul', { class: 'photos' }, files.slice(0, state.shown).map((p) => h('li', {}, h('button', { type: 'button', onclick: () => openPhoto(p) }, thumb(p), h('span', { class: 'hint' }, showDate(day(p.when))))))),
     files.length > state.shown && h('button', { type: 'button', class: 'btn', onclick: () => { state.shown += 48; refresh(); } }, 'Show older photos')]
     : h('p', { class: 'empty' }, 'No new photos in that folder.');
-  return page('Receipts', 'Click a photo to attach it to a cost. The app keeps its own copy in your data folder.',
-    state.error && notice('bad', state.error),
+  const input = h('input', { type: 'file', accept: 'image/*,.heic,.heif,.pdf', multiple: true, hidden: true, onchange: (e) => { const picked = [...e.target.files]; e.target.value = ''; addFiles(picked); } });
+  const drop = h('div', { class: 'drop' }, h('p', {}, h('strong', {}, 'Drag receipts here')), h('button', { type: 'button', class: 'btn', onclick: () => input.click() }, 'Choose files'), input,
+    h('p', { class: 'hint' }, 'Photos or PDFs, one or several at once. You pick the cost each one belongs to.'));
+  return onFiles(page('Receipts', 'Drag a receipt in, or click a photo from your photos folder. The app keeps its own copy in your data folder.',
+    state.error && notice('bad', state.error), drop,
     h('div', { class: 'toolbar' }, h('p', { class: 'hint' }, without ? `${plural(without, 'cost')} without a receipt.` : ''),
       state.status === 'ready' && h('div', { class: 'tools' }, h('button', { type: 'button', class: 'btn', onclick: () => find(true) }, 'Check for new photos'), h('button', { type: 'button', class: 'btn quiet', onclick: pick }, 'Change folder'))),
     body,
-    h('details', {}, h('summary', {}, 'Photos showing as HEIC with no picture?'), h('p', {}, "iPhones save photos in a format Edge can't show. They still attach and back up safely. To fix it for new photos, on your iPhone open Settings, then Camera, then Formats, and choose Most Compatible.")));
+    h('details', {}, h('summary', {}, 'Photos showing as HEIC with no picture?'), h('p', {}, "iPhones save photos in a format Edge can't show. They still attach and back up safely. To fix it for new photos, on your iPhone open Settings, then Camera, then Formats, and choose Most Compatible."))), addFiles, drop);
 }

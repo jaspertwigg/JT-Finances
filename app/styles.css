@@ -127,7 +127,7 @@ main .list tbody tr:has(.desc) { cursor: pointer; }
 .todo-row { display: grid; grid-template-columns: minmax(180px, 1fr) 110px auto; gap: 16px; align-items: center; padding: 12px 18px; } .todo-row + .todo-row { border-top: 1px solid var(--line); }
 .todo-row .what { display: grid; } .todo-row > .num { text-align: right; font-weight: 600; } .pick { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; } .cat { padding: 3px 6px !important; font-size: 14px; width: 172px; }
 .rows { list-style: none; margin: 0; padding: 0; } .rows li { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 8px 0; border-top: 1px solid var(--line); } .rows li:first-child { border-top: 0; } .rows .link + .link { margin-left: 14px; }
-.drop { border: 2px dashed var(--line); border-radius: var(--r); padding: 32px; display: grid; justify-items: center; gap: 12px; text-align: center; background: var(--panel); } .drop.small { padding: 12px; display: flex; align-items: center; gap: 12px; } .drop.over { border-color: var(--main); background: var(--main-soft); }
+.drop { border: 2px dashed var(--line); border-radius: var(--r); padding: 32px; display: grid; justify-items: center; gap: 12px; text-align: center; background: var(--panel); } .drop.small { padding: 12px; display: flex; align-items: center; gap: 12px; } .list tbody tr.over, .todo-row.over { background: var(--main-soft); outline: 2px solid var(--main); outline-offset: -2px; } .drop.over { border-color: var(--main); background: var(--main-soft); }
 
 /* receipts */
 .photos { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; }

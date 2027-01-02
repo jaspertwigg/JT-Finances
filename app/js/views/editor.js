@@ -20,6 +20,17 @@ export function splitInputs(start, onchange) {
 
 export const receiptOk = (f) => /^image\/|pdf$/.test(f.type) || /\.(jpe?g|png|heic|heif|webp|pdf)$/i.test(f.name);
 
+export const NOT_RECEIPT = 'Receipts need to be photos or PDFs.';
+
+// Lets files be dragged from File Explorer on to el. mark is the part that lights up.
+export function onFiles(el, take, mark = el) {
+  const files = (e) => e.dataTransfer?.types.includes('Files');
+  el.addEventListener('dragover', (e) => { if (files(e)) { e.preventDefault(); mark.classList.add('over'); } });
+  el.addEventListener('dragleave', (e) => { if (!el.contains(e.relatedTarget)) mark.classList.remove('over'); });
+  el.addEventListener('drop', (e) => { mark.classList.remove('over'); if (files(e)) { e.preventDefault(); take([...e.dataTransfer.files]); } });
+  return el;
+}
+
 export async function viewReceipt(r) {
   let file;
   try { file = await S.store.receiptFile(r); } catch (e) { toast(e.name === 'NotFoundError' ? 'That receipt file is missing from your data folder. A backup may still have it.' : plainError(e)); return; }
@@ -31,20 +42,42 @@ export async function viewReceipt(r) {
 }
 
 // Adds files to a transaction, then saves. Returns how many could not be added.
-export async function attach(t, files) {
+export async function attach(t, files, say = toast) {
   let failed = 0;
   for (const f of files) {
     try {
       const { same, other } = await S.store.addReceipt(t, f);
-      if (same) toast('That receipt is already on this transaction.');
-      else if (other) toast(`Added. The same receipt is also on \u201c${other.desc}\u201d (${showDate(other.date)}).`);
-    } catch (e) { failed++; toast(`${f.name} was not added. ${plainError(e)}`); }
+      if (same) say('That receipt is already on this transaction.');
+      else if (other) say(`Added. The same receipt is also on \u201c${other.desc}\u201d (${showDate(other.date)}).`);
+    } catch (e) { failed++; say(`${f.name} was not added. ${plainError(e)}`); }
   }
   return failed;
 }
 
+// Adds files to a transaction that's already saved. text says what happened, in a sentence or two.
+export async function addReceipts(id, files) {
+  const store = S.store, find = () => store.book.transactions.find((t) => t.id === id);
+  const draft = structuredClone(find()), had = draft.receipts.length, said = [];
+  const failed = await attach(draft, files, (m) => said.push(m));
+  const fresh = draft.receipts.slice(had), t = find();
+  if (S.store !== store || !t) return { failed: files.length, fresh: [], text: 'The receipt was not added.' };
+  if (fresh.length) commit(() => { t.receipts.push(...fresh); });
+  const added = fresh.length && `${fresh.length === 1 ? 'Receipt' : `${fresh.length} receipts`} added to \u201c${t.desc}\u201d.`;
+  return { failed, fresh, said, text: files.length === 1 && said.length ? said[0] : [added, ...said].filter(Boolean).join(' ') };
+}
+
+// For a receipt dropped straight on to a line in the list.
+export async function dropOn(id, files) {
+  const good = files.filter(receiptOk);
+  if (!good.length) { toast(NOT_RECEIPT); return; }
+  const { fresh, text } = await addReceipts(id, good);
+  const message = good.length < files.length ? `${text} ${NOT_RECEIPT}` : text;
+  if (!fresh.length) { toast(message); return; }
+  toast(message, 'Undo', () => commit((b) => { const t = b.transactions.find((x) => x.id === id); if (t) t.receipts = t.receipts.filter((r) => !fresh.some((f) => f.path === r.path)); }));
+}
+
 // Add a new transaction (id null) or change an existing one.
-export function editTransaction(id, preset = {}) {
+export function editTransaction(id, { files = [], onsaved, onclose, ...preset } = {}) {
   const old = id && book().transactions.find((t) => t.id === id);
   const t = old || newTransaction({ date: today(), ...preset });
   const locked = !!t.key;
@@ -52,7 +85,7 @@ export function editTransaction(id, preset = {}) {
   const simple = shares?.length === 1 && shares[0].pct === 100;
   let who = !t.label ? '' : t.label.ignore ? 'ignore' : simple ? shares[0].biz : 'split';
   let kind = t.kind, refund = t.amount !== 0 && (kind === 'income' ? t.amount < 0 : t.amount > 0);
-  let gone = [], pending = [...(preset.files || [])];
+  let gone = [], pending = [...files];
 
   const date = h('input', { type: 'date', value: t.date, required: true, max: '2099-12-31' });
   const desc = h('input', { type: 'text', value: t.desc, required: true, maxlength: '200', placeholder: 'Who was it, and what for?' });
@@ -97,7 +130,7 @@ export function editTransaction(id, preset = {}) {
   }
   const take = (files) => {
     const good = [...files].filter(receiptOk);
-    if (good.length < files.length) error.textContent = 'Receipts need to be photos or PDFs.';
+    if (good.length < files.length) error.textContent = NOT_RECEIPT;
     pending.push(...good); drawReceipts();
   };
   const choose = async () => {
@@ -106,8 +139,8 @@ export function editTransaction(id, preset = {}) {
       take(await Promise.all(picked.map((p) => p.getFile())));
     } catch (e) { if (!cancelled(e)) error.textContent = plainError(e); }
   };
-  const drop = h('div', { class: 'drop small', ondragover: (e) => { e.preventDefault(); drop.classList.add('over'); }, ondragleave: () => drop.classList.remove('over'), ondrop: (e) => { e.preventDefault(); drop.classList.remove('over'); take(e.dataTransfer.files); } },
-    h('button', { type: 'button', class: 'btn small', onclick: choose }, 'Choose a photo or PDF'), h('span', { class: 'hint' }, 'or drag it here'));
+  const drop = onFiles(h('div', { class: 'drop small' },
+    h('button', { type: 'button', class: 'btn small', onclick: choose }, 'Choose a photo or PDF'), h('span', { class: 'hint' }, 'or drag it here')), take);
 
   const saveBtn = h('button', { type: 'submit', class: 'btn primary' }, old ? 'Save' : 'Add');
   async function submit(e) {
@@ -137,7 +170,7 @@ export function editTransaction(id, preset = {}) {
     const undo = snapshotLabels();
     commit((b) => {
       if (old) Object.assign(before.get(id), draft); else b.transactions.push(draft);
-      preset.onsaved?.(b, failed);
+      onsaved?.(b, failed);
       if (label) also = labelTransaction(b, draft.id, { label, kind: draft.kind, category: draft.category }, !!canRemember && remember.checked);
       else if (old) { before.get(id).label = null; before.get(id).auto = false; }
     });
@@ -164,7 +197,7 @@ export function editTransaction(id, preset = {}) {
     error,
     h('div', { class: 'actions' }, saveBtn, h('button', { type: 'button', class: 'btn', onclick: () => d.close() }, 'Cancel'), old && !locked && h('button', { type: 'button', class: 'btn quiet push', onclick: remove }, 'Delete')));
   sync(); drawReceipts();
-  const d = dialog(old ? 'Transaction' : 'Add a transaction', form);
+  const d = dialog(old ? 'Transaction' : 'Add a transaction', form, { onclose });
   if (!old) desc.focus();
 }
 

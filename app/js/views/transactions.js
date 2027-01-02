@@ -3,7 +3,7 @@ import { S, book, commit, refresh, go } from '../state.js';
 import { fyOf, showDate, plural, payeeKey } from '../core.js';
 import { CATEGORIES, labelTransaction, isBusiness, unlabelled } from '../ledger.js';
 import { page, money, yearPicker, labelTags } from './parts.js';
-import { editTransaction, snapshotLabels } from './editor.js';
+import { editTransaction, snapshotLabels, onFiles, dropOn } from './editor.js';
 
 const FILTERS = [['todo', 'To label'], ['all', 'All'], ['income', 'Income'], ['expense', 'Costs'], ['noreceipt', 'No receipt'], ['ignored', 'Not business']];
 
@@ -30,13 +30,13 @@ function quickLabel(t, label, category) {
 function todoRow(t) {
   const cat = t.amount < 0 && h('select', { class: 'cat', 'aria-label': 'Category', value: t.category || '' }, h('option', { value: '' }, 'Category (optional)'), CATEGORIES.map((c) => h('option', { value: c }, c)));
   const catNow = () => (cat ? cat.value : undefined);
-  return h('li', { class: 'todo-row' },
+  return onFiles(h('li', { class: 'todo-row' },
     h('div', { class: 'what' }, h('button', { type: 'button', class: 'link desc', onclick: () => editTransaction(t.id) }, t.desc), h('span', { class: 'hint' }, showDate(t.date))),
     money(t.amount, t.amount > 0 ? 'in' : ''),
     h('div', { class: 'pick' }, cat,
       book().businesses.map((b) => h('button', { type: 'button', class: `btn small pickbiz tone${b.tone}`, onclick: () => quickLabel(t, { shares: [{ biz: b.id, pct: 100 }] }, catNow()) }, b.name)),
       h('button', { type: 'button', class: 'btn small', onclick: () => editTransaction(t.id) }, 'Split or edit'),
-      h('button', { type: 'button', class: 'btn small quiet', title: 'Personal spending, tax payments, or moving your own money', onclick: () => quickLabel(t, { ignore: true }, undefined) }, 'Not business')));
+      h('button', { type: 'button', class: 'btn small quiet', title: 'Personal spending, tax payments, or moving your own money', onclick: () => quickLabel(t, { ignore: true }, undefined) }, 'Not business'))), (files) => dropOn(t.id, files));
 }
 
 export function transactions() {
@@ -52,15 +52,16 @@ export function transactions() {
         !['todo', 'ignored'].includes(S.filter) && h('select', { 'aria-label': 'Business', value: S.biz, onchange: (e) => { S.biz = e.target.value; refresh(); } }, h('option', { value: '' }, 'All businesses'), b.businesses.map((x) => h('option', { value: x.id }, x.name))),
         search, h('button', { type: 'button', class: 'btn primary', onclick: () => editTransaction(null) }, 'Add'))),
     S.filter === 'todo' && list.length > 0 && h('p', { class: 'hint' }, 'Choose who each line belongs to. I remember your choice for that payee next time.'),
+    ['expense', 'noreceipt'].includes(S.filter) && list.length > 0 && h('p', { class: 'hint' }, 'To add a receipt, drag it from File Explorer on to its line.'),
     !list.length ? h('p', { class: 'empty' }, nothing)
       : S.filter === 'todo' ? h('ul', { class: 'panel flush todo-list' }, shown.map(todoRow))
         : h('div', { class: 'panel flush' }, h('table', { class: 'list' },
           h('thead', {}, h('tr', {}, h('th', {}, 'Date'), h('th', {}, 'Description'), h('th', {}, 'Belongs to'), h('th', {}, 'Category'), h('th', {}, 'Receipt'), h('th', { class: 'right' }, 'Amount'))),
-          h('tbody', {}, shown.map((t) => h('tr', { onclick: (e) => { if (!e.target.closest('button')) editTransaction(t.id); } },
+          h('tbody', {}, shown.map((t) => onFiles(h('tr', { onclick: (e) => { if (!e.target.closest('button')) editTransaction(t.id); } },
             h('td', { class: 'nowrap' }, showDate(t.date)),
             h('td', {}, h('button', { type: 'button', class: 'link desc', onclick: () => editTransaction(t.id) }, t.desc), t.invoiceId && h('div', { class: 'hint' }, `Invoice ${b.invoices.find((i) => i.id === t.invoiceId)?.number ?? ''}`), t.note && h('div', { class: 'hint' }, t.note)),
             h('td', {}, labelTags(t), t.auto && t.source === 'westpac' && isBusiness(t) && h('div', { class: 'hint' }, 'labelled for you')),
             h('td', {}, t.category || ''), h('td', { class: 'nowrap' }, t.receipts.length ? plural(t.receipts.length, 'receipt') : ''),
-            h('td', { class: 'right' }, money(t.amount, t.amount > 0 && isBusiness(t) ? 'in' : ''))))))),
+            h('td', { class: 'right' }, money(t.amount, t.amount > 0 && isBusiness(t) ? 'in' : ''))), (files) => dropOn(t.id, files)))))),
     list.length > shown.length && h('button', { type: 'button', class: 'btn', onclick: () => { S.limit += 300; refresh(); } }, `Show more (${list.length - shown.length} left)`));
 }

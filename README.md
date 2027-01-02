@@ -56,7 +56,11 @@ Invoices don't charge GST and don't say "Tax invoice", because only a business r
 
 ## Receipts
 
-Open Receipts and choose the OneDrive folder your iPhone photos arrive in. Click a photo, then the cost it belongs to. The app copies it into your data folder and leaves the original alone.
+There are three ways to add one. Each time the app copies the file into your data folder and leaves the original alone.
+
+- **Drag it in:** open Receipts and drag photos or PDFs on to the page from File Explorer. You can drop several at once. For each one, click the cost it belongs to.
+- **Drop it on the cost:** in Transactions, drag a receipt straight on to its line.
+- **From your iPhone:** open Receipts and choose the OneDrive folder your iPhone photos arrive in. Click a photo, then the cost it belongs to.
 
 Edge can't show iPhone HEIC photos, though they still attach and back up. For new photos, on the iPhone go to Settings, Camera, Formats, and choose Most Compatible.
 
